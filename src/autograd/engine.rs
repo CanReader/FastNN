@@ -1,4 +1,12 @@
 //! The reverse pass from a scalar loss back to the leaves.
+//!
+//! The topological order keeps graph nodes and their saved forward tensors
+//! reachable while the reverse pass runs. The gradient map holds accumulated
+//! contributions for nodes that have not run yet; a node's entry is removed
+//! when it runs. Peak memory can include both saved activations and pending
+//! gradients. The pass does not explicitly release each node's saved tensors
+//! on retirement, and retaining a tensor that references the graph can extend
+//! the graph's lifetime beyond the call.
 
 use std::collections::{HashMap, HashSet};
 
