@@ -219,6 +219,7 @@ release on stable and beta and trains the examples that do not need a download.
 
 ## Limitations
 
+- Backward can hold saved forward activations and pending gradients at the same time.
 - Version 0.x, so the API can still change between minor releases.
 - Compute is `f32`. F16 and BF16 checkpoints load and are widened on read.
 - `LSTM` and `GRU` are built from ordinary ops, one graph node per gate per
