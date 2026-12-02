@@ -221,6 +221,11 @@ fn views() {
         x[0].expand(&[4, 3]).mul(&w).sum()
     });
 
+    let w = sample(&[4, 6]);
+    gradcheck("repeat", &[sample(&[2, 3])], move |x| {
+        x[0].repeat(&[2, 2]).mul(&w).sum()
+    });
+
     gradcheck("squeeze/unsqueeze", &[x], |x| {
         x[0].unsqueeze(1).squeeze(1).sum()
     });

@@ -2,7 +2,7 @@
 //! the rest write a new buffer.
 
 use crate::autograd::ops::view::{
-    CatBackward, ExpandBackward, NarrowBackward, PermuteBackward, ReshapeBackward,
+    CatBackward, ExpandBackward, NarrowBackward, PermuteBackward, RepeatBackward, ReshapeBackward,
 };
 use crate::cuda::kernels;
 use crate::tensor::Tensor;
@@ -116,14 +116,49 @@ impl Tensor {
     }
 
     /// Tile each dimension `times[i]` times.
+    ///
+    /// Each output element is a copy of the input element at `coord % dim` for every axis,
+    /// so the result is `shape[i] * times[i]` along each dimension `i`.
     pub fn repeat(&self, times: &[usize]) -> Tensor {
+        assert_eq!(
+            times.len(),
+            self.ndim(),
+            "repeat: {times:?} does not match rank of {:?}",
+            self.shape()
+        );
         let to: Vec<usize> = self
             .shape()
             .iter()
             .zip(times)
             .map(|(&d, &n)| d * n)
             .collect();
-        self.expand(&to)
+
+        let src = self.to_vec();
+        let src_strides = shape::strides_for(self.shape());
+        let out_strides = shape::strides_for(&to);
+        let numel = shape::numel(&to);
+
+        let data: Vec<f32> = (0..numel)
+            .map(|flat| {
+                let (mut rest, mut src_index) = (flat, 0usize);
+                for d in 0..self.ndim() {
+                    let coord = rest / out_strides[d];
+                    rest %= out_strides[d];
+                    let src_coord = coord % self.dim(d);
+                    src_index += src_coord * src_strides[d];
+                }
+                src[src_index]
+            })
+            .collect();
+
+        let in_shape = self.shape().to_vec();
+        let in_times = times.to_vec();
+        Tensor::from_vec(data, &to)
+            .to(self.device())
+            .with_grad(&[self], || RepeatBackward {
+                shape: in_shape,
+                times: in_times,
+            })
     }
 
     /// A `len`-long slice of dimension `axis`, starting at `start`.
