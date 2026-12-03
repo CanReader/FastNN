@@ -211,12 +211,7 @@ mod tests {
         // rms = sqrt(mean(input^2) + eps), with gamma == 1.
         let v = out.to_vec();
         assert!(v.iter().all(|&x| x.is_finite() && x > 0.0));
-        let rms = (input
-            .square()
-            .to_vec()
-            .iter()
-            .sum::<f32>()
-            / input.numel() as f32
+        let rms = (input.square().to_vec().iter().sum::<f32>() / input.numel() as f32
             + RMS_NORM_EPS)
             .sqrt();
         for (&o, x) in v.iter().zip([1.0, 2.0, 3.0]) {
