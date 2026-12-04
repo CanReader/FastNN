@@ -40,9 +40,6 @@ impl Tensor {
 
         let mut out_shape = self.shape().to_vec();
         out_shape.remove(axis);
-        if out_shape.is_empty() {
-            out_shape.push(1);
-        }
 
         let out = match self.storage() {
             Storage::Cuda(buf) => {
@@ -165,5 +162,39 @@ mod tests {
     fn variance_uses_the_population_denominator() {
         let tensor = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], &[2, 2]);
         assert_eq!(tensor.variance(), 1.25);
+    }
+
+    #[test]
+    fn sum_axis_keep_on_1d_is_scalar_like() {
+        let t = Tensor::from_vec(vec![1.0, 2.0, 3.0], &[3]);
+        let out = t.sum_axis_keep(0);
+        assert_eq!(out.shape(), &[1]);
+        assert_eq!(out.to_vec(), vec![6.0]);
+    }
+
+    #[test]
+    fn mean_axis_keep_on_1d_is_scalar_like() {
+        let t = Tensor::from_vec(vec![1.0, 2.0, 3.0], &[3]);
+        let out = t.mean_axis_keep(0);
+        assert_eq!(out.shape(), &[1]);
+        assert_eq!(out.to_vec(), vec![2.0]);
+    }
+
+    #[test]
+    fn sum_axis_keep_on_2d_keeps_axis() {
+        let t = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], &[2, 3]);
+        assert_eq!(t.sum_axis_keep(0).shape(), &[1, 3]);
+        assert_eq!(t.sum_axis_keep(0).to_vec(), vec![5.0, 7.0, 9.0]);
+        assert_eq!(t.sum_axis_keep(1).shape(), &[2, 1]);
+        assert_eq!(t.sum_axis_keep(1).to_vec(), vec![6.0, 15.0]);
+    }
+
+    #[test]
+    fn mean_axis_keep_on_2d_keeps_axis() {
+        let t = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0, 5.0, 6.0], &[2, 3]);
+        assert_eq!(t.mean_axis_keep(0).shape(), &[1, 3]);
+        assert_eq!(t.mean_axis_keep(0).to_vec(), vec![2.5, 3.5, 4.5]);
+        assert_eq!(t.mean_axis_keep(1).shape(), &[2, 1]);
+        assert_eq!(t.mean_axis_keep(1).to_vec(), vec![2.0, 5.0]);
     }
 }

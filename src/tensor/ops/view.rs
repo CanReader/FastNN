@@ -71,12 +71,14 @@ impl Tensor {
 
     /// Reorder dimensions: output dimension `i` is input dimension `order[i]`.
     pub fn permute(&self, order: &[usize]) -> Tensor {
-        assert_eq!(
-            order.len(),
-            self.ndim(),
-            "permute: {order:?} does not cover shape {:?}",
+        let mut sorted = order.to_vec();
+        sorted.sort_unstable();
+        assert!(
+            sorted.iter().copied().eq(0..self.ndim()),
+            "permute: {order:?} is not a permutation of the axes of shape {:?}",
             self.shape()
         );
+
         let out_shape: Vec<usize> = order.iter().map(|&d| self.dim(d)).collect();
         let in_strides = shape::strides_for(self.shape());
         let order = order.to_vec();
@@ -305,5 +307,17 @@ mod tests {
         let out = t.repeat(&[1, 2]);
         assert_eq!(out.shape(), &[1, 6]);
         assert_eq!(out.to_vec(), vec![1.0, 2.0, 3.0, 1.0, 2.0, 3.0]);
+    }
+
+    #[test]
+    #[should_panic(expected = "not a permutation")]
+    fn permute_rejects_a_repeated_axis() {
+        Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], &[2, 2]).permute(&[1, 1]);
+    }
+
+    #[test]
+    #[should_panic(expected = "not a permutation")]
+    fn permute_rejects_the_wrong_number_of_axes() {
+        Tensor::zeros(&[2, 3]).permute(&[0]);
     }
 }

@@ -191,3 +191,31 @@ impl Module for BatchNorm2d {
         self.training.store(training, Ordering::Relaxed);
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::nn::module::Module;
+
+    #[test]
+    fn rms_norm_1d_input_keeps_shape() {
+        // Regression test for issue #6: sum_axis_keep/mean_axis_keep on a 1-D
+        // input must not add an extra rank, so RMSNorm over the last axis of
+        // a [3] tensor stays [3] instead of becoming [1, 3].
+        let norm = RMSNorm::new(3);
+        let input = Tensor::from_vec(vec![1.0, 2.0, 3.0], &[3]);
+        let out = norm.forward(&input);
+        assert_eq!(out.shape(), &[3]);
+
+        // Sanity-check the values: output = input / rms where
+        // rms = sqrt(mean(input^2) + eps), with gamma == 1.
+        let v = out.to_vec();
+        assert!(v.iter().all(|&x| x.is_finite() && x > 0.0));
+        let rms = (input.square().to_vec().iter().sum::<f32>() / input.numel() as f32
+            + RMS_NORM_EPS)
+            .sqrt();
+        for (&o, x) in v.iter().zip([1.0, 2.0, 3.0]) {
+            assert!((o * rms - x).abs() < 1e-5);
+        }
+    }
+}
