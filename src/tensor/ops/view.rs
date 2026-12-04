@@ -118,14 +118,35 @@ impl Tensor {
     }
 
     /// Tile each dimension `times[i]` times.
+    ///
+    /// Each output element is a copy of the input element at `coord % dim` for every axis,
+    /// so the result is `shape[i] * times[i]` along each dimension `i`.
+    ///
+    /// Implemented as reshape → expand → reshape so it works on CPU and CUDA without
+    /// materializing the tensor on the host. `expand` only stretches the size-1 axes we
+    /// insert, so it never hits the old out-of-bounds bug.
     pub fn repeat(&self, times: &[usize]) -> Tensor {
-        let to: Vec<usize> = self
+        assert_eq!(
+            times.len(),
+            self.ndim(),
+            "repeat: {times:?} does not match rank of {:?}",
+            self.shape()
+        );
+
+        let mut split: Vec<i64> = Vec::new();
+        let mut wide: Vec<usize> = Vec::new();
+        for (&d, &n) in self.shape().iter().zip(times) {
+            split.extend([1, d as i64]);
+            wide.extend([n, d]);
+        }
+        let out: Vec<i64> = self
             .shape()
             .iter()
             .zip(times)
-            .map(|(&d, &n)| d * n)
+            .map(|(&d, &n)| (d * n) as i64)
             .collect();
-        self.expand(&to)
+
+        self.reshape(&split).expand(&wide).reshape(&out)
     }
 
     /// A `len`-long slice of dimension `axis`, starting at `start`.
@@ -269,6 +290,24 @@ fn gather(x: &Tensor, out_shape: Vec<usize>, in_strides: &[usize], order: &[usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn repeat_tiles_values_correctly() {
+        // [[1, 2], [3, 4]].repeat(&[2, 1]) -> [[1, 2], [3, 4], [1, 2], [3, 4]]
+        let t = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], &[2, 2]);
+        let out = t.repeat(&[2, 1]);
+        assert_eq!(out.shape(), &[4, 2]);
+        assert_eq!(out.to_vec(), vec![1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0]);
+    }
+
+    #[test]
+    fn repeat_keeps_single_element_dims() {
+        // repeat on a size-1 dim is a no-op for that axis
+        let t = Tensor::from_vec(vec![1.0, 2.0, 3.0], &[1, 3]);
+        let out = t.repeat(&[1, 2]);
+        assert_eq!(out.shape(), &[1, 6]);
+        assert_eq!(out.to_vec(), vec![1.0, 2.0, 3.0, 1.0, 2.0, 3.0]);
+    }
 
     #[test]
     #[should_panic(expected = "not a permutation")]
