@@ -99,10 +99,19 @@ fn broadcast_binary_op(
     let out_strides = shape::strides_for(&out_shape);
     let a_strides = shape::broadcast_strides(&shape::pad_left(a.shape(), ndim), &out_shape);
     let b_strides = shape::broadcast_strides(&shape::pad_left(b.shape(), ndim), &out_shape);
-    let (a_data, b_data) = (a.to_vec(), b.to_vec());
 
-    let data: Vec<f32> = (0..shape::numel(&out_shape))
-        .map(|flat| {
+    let Some(a_data) = a.as_slice() else {
+        unreachable!("broadcast_binary_op called on non-CPU tensor");
+    };
+    let Some(b_data) = b.as_slice() else {
+        unreachable!("broadcast_binary_op called on non-CPU tensor");
+    };
+
+    let numel = shape::numel(&out_shape);
+    let mut data = vec![0.0f32; numel];
+
+    if numel >= PARALLEL_THRESHOLD {
+        data.par_iter_mut().enumerate().for_each(|(flat, out)| {
             let (mut rest, mut ai, mut bi) = (flat, 0usize, 0usize);
             for d in 0..ndim {
                 let coord = rest / out_strides[d];
@@ -110,9 +119,20 @@ fn broadcast_binary_op(
                 ai += coord * a_strides[d];
                 bi += coord * b_strides[d];
             }
-            cpu(a_data[ai], b_data[bi])
-        })
-        .collect();
+            *out = cpu(a_data[ai], b_data[bi]);
+        });
+    } else {
+        for (flat, out) in data.iter_mut().enumerate() {
+            let (mut rest, mut ai, mut bi) = (flat, 0usize, 0usize);
+            for d in 0..ndim {
+                let coord = rest / out_strides[d];
+                rest %= out_strides[d];
+                ai += coord * a_strides[d];
+                bi += coord * b_strides[d];
+            }
+            *out = cpu(a_data[ai], b_data[bi]);
+        }
+    }
 
     Tensor::from_vec(data, &out_shape)
 }
