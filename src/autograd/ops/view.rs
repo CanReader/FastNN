@@ -53,39 +53,6 @@ impl Backward for ExpandBackward {
     }
 }
 
-/// The gradient of a repeat is the sum over all tiled copies.
-pub struct RepeatBackward {
-    pub shape: Vec<usize>,
-    pub times: Vec<usize>,
-}
-
-impl Backward for RepeatBackward {
-    fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
-        let g = grad.to_vec();
-        let mut out = vec![0.0f32; shape::numel(&self.shape)];
-
-        let grad_strides = shape::strides_for(grad.shape());
-        let out_strides = shape::strides_for(&self.shape);
-        let ndim = self.shape.len();
-
-        for (flat, &value) in g.iter().enumerate() {
-            let (mut rest, mut out_index) = (flat, 0usize);
-            for d in 0..ndim {
-                let coord = rest / grad_strides[d];
-                rest %= grad_strides[d];
-                let src_coord = coord % self.shape[d];
-                out_index += src_coord * out_strides[d];
-            }
-            out[out_index] += value;
-        }
-
-        vec![Tensor::from_vec(out, &self.shape).to(grad.device())]
-    }
-    fn name(&self) -> &'static str {
-        "Repeat"
-    }
-}
-
 /// Elements outside the slice get zero.
 pub struct NarrowBackward {
     pub shape: Vec<usize>,

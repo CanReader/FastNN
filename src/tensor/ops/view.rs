@@ -2,7 +2,7 @@
 //! the rest write a new buffer.
 
 use crate::autograd::ops::view::{
-    CatBackward, ExpandBackward, NarrowBackward, PermuteBackward, RepeatBackward, ReshapeBackward,
+    CatBackward, ExpandBackward, NarrowBackward, PermuteBackward, ReshapeBackward,
 };
 use crate::cuda::kernels;
 use crate::tensor::Tensor;
@@ -119,6 +119,10 @@ impl Tensor {
     ///
     /// Each output element is a copy of the input element at `coord % dim` for every axis,
     /// so the result is `shape[i] * times[i]` along each dimension `i`.
+    ///
+    /// Implemented as reshape → expand → reshape so it works on CPU and CUDA without
+    /// materializing the tensor on the host. `expand` only stretches the size-1 axes we
+    /// insert, so it never hits the old out-of-bounds bug.
     pub fn repeat(&self, times: &[usize]) -> Tensor {
         assert_eq!(
             times.len(),
@@ -126,39 +130,21 @@ impl Tensor {
             "repeat: {times:?} does not match rank of {:?}",
             self.shape()
         );
-        let to: Vec<usize> = self
+
+        let mut split: Vec<i64> = Vec::new();
+        let mut wide: Vec<usize> = Vec::new();
+        for (&d, &n) in self.shape().iter().zip(times) {
+            split.extend([1, d as i64]);
+            wide.extend([n, d]);
+        }
+        let out: Vec<i64> = self
             .shape()
             .iter()
             .zip(times)
-            .map(|(&d, &n)| d * n)
+            .map(|(&d, &n)| (d * n) as i64)
             .collect();
 
-        let src = self.to_vec();
-        let src_strides = shape::strides_for(self.shape());
-        let out_strides = shape::strides_for(&to);
-        let numel = shape::numel(&to);
-
-        let data: Vec<f32> = (0..numel)
-            .map(|flat| {
-                let (mut rest, mut src_index) = (flat, 0usize);
-                for d in 0..self.ndim() {
-                    let coord = rest / out_strides[d];
-                    rest %= out_strides[d];
-                    let src_coord = coord % self.dim(d);
-                    src_index += src_coord * src_strides[d];
-                }
-                src[src_index]
-            })
-            .collect();
-
-        let in_shape = self.shape().to_vec();
-        let in_times = times.to_vec();
-        Tensor::from_vec(data, &to)
-            .to(self.device())
-            .with_grad(&[self], || RepeatBackward {
-                shape: in_shape,
-                times: in_times,
-            })
+        self.reshape(&split).expand(&wide).reshape(&out)
     }
 
     /// A `len`-long slice of dimension `axis`, starting at `start`.
@@ -297,4 +283,27 @@ fn gather(x: &Tensor, out_shape: Vec<usize>, in_strides: &[usize], order: &[usiz
         .collect();
 
     Tensor::from_vec(data, &out_shape)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn repeat_tiles_values_correctly() {
+        // [[1, 2], [3, 4]].repeat(&[2, 1]) -> [[1, 2], [3, 4], [1, 2], [3, 4]]
+        let t = Tensor::from_vec(vec![1.0, 2.0, 3.0, 4.0], &[2, 2]);
+        let out = t.repeat(&[2, 1]);
+        assert_eq!(out.shape(), &[4, 2]);
+        assert_eq!(out.to_vec(), vec![1.0, 2.0, 3.0, 4.0, 1.0, 2.0, 3.0, 4.0]);
+    }
+
+    #[test]
+    fn repeat_keeps_single_element_dims() {
+        // repeat on a size-1 dim is a no-op for that axis
+        let t = Tensor::from_vec(vec![1.0, 2.0, 3.0], &[1, 3]);
+        let out = t.repeat(&[1, 2]);
+        assert_eq!(out.shape(), &[1, 6]);
+        assert_eq!(out.to_vec(), vec![1.0, 2.0, 3.0, 1.0, 2.0, 3.0]);
+    }
 }
