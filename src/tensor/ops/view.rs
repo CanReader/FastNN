@@ -106,6 +106,9 @@ impl Tensor {
     }
 
     /// Repeat size-1 dimensions out to `to`, which must have the same rank.
+    ///
+    /// Only size-1 axes may be stretched: `to[d]` must equal `from[d]`, unless
+    /// `from[d]` is `1`. Panics with both shapes named, like `shape::broadcast`.
     pub fn expand(&self, to: &[usize]) -> Tensor {
         assert_eq!(
             to.len(),
@@ -114,6 +117,15 @@ impl Tensor {
             self.shape()
         );
         let from = self.shape().to_vec();
+        for d in 0..to.len() {
+            assert!(
+                to[d] == from[d] || from[d] == 1,
+                "expand: cannot stretch {:?} to {to:?}: axis {d} has size {} but target is {}",
+                self.shape(),
+                from[d],
+                to[d]
+            );
+        }
         expanded(self, to).with_grad(&[self], || ExpandBackward { shape: from })
     }
 
@@ -319,5 +331,29 @@ mod tests {
     #[should_panic(expected = "not a permutation")]
     fn permute_rejects_the_wrong_number_of_axes() {
         Tensor::zeros(&[2, 3]).permute(&[0]);
+    }
+
+    #[test]
+    fn expand_stretches_only_size_one_axes() {
+        // [[1, 2], [3, 4]].expand(&[2, 4]) is invalid: axis 1 has size 2, not 1
+        let t = Tensor::from_vec(vec![1.0, 2.0], &[2, 1]);
+        let out = t.expand(&[2, 3]);
+        assert_eq!(out.shape(), &[2, 3]);
+        assert_eq!(out.to_vec(), vec![1.0, 1.0, 1.0, 2.0, 2.0, 2.0]);
+        // same-shape expand is a no-op
+        let same = t.expand(&[2, 1]);
+        assert_eq!(same.to_vec(), vec![1.0, 2.0]);
+    }
+
+    #[test]
+    #[should_panic(expected = "expand: cannot stretch")]
+    fn expand_rejects_stretching_a_non_one_axis() {
+        Tensor::zeros(&[2, 2]).expand(&[2, 4]);
+    }
+
+    #[test]
+    #[should_panic(expected = "expand: cannot stretch")]
+    fn expand_rejects_shrinking_an_axis() {
+        Tensor::zeros(&[2, 4]).expand(&[2, 2]);
     }
 }
