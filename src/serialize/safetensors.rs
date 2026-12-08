@@ -7,7 +7,7 @@
 //! u64 header_len | {"w": {"dtype":"F32","shape":[2,3],"data_offsets":[0,24]}, ...} | data
 //! ```
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io::Write;
 use std::path::Path;
 
@@ -101,7 +101,7 @@ pub fn load_safetensors_renamed(
     }
 
     let mut report = LoadReport::default();
-    let mut used: Vec<&str> = Vec::new();
+    let mut used: HashSet<&str> = HashSet::new();
 
     let mut fill = |name: String, shape: Vec<usize>, place: &mut dyn FnMut(Tensor)| -> Result<()> {
         let Some(entry) = by_name.get(name.as_str()) else {
@@ -115,7 +115,7 @@ pub fn load_safetensors_renamed(
             )));
         }
         place(Tensor::from_vec(entry.decode(data)?, &shape));
-        used.push(by_name.get_key_value(name.as_str()).unwrap().0);
+        used.insert(by_name.get_key_value(name.as_str()).unwrap().0);
         report.loaded.push(name);
         Ok(())
     };
