@@ -43,6 +43,7 @@ pub mod embedding;
 pub mod linear;
 pub mod loss;
 pub mod metric_losses;
+pub mod metrics;
 pub mod module;
 pub mod norm;
 pub mod param;
@@ -69,6 +70,7 @@ pub use loss::{
     gaussian_nll, huber, kl_divergence, mae, mse, nll, poisson_nll, smooth_l1,
 };
 pub use metric_losses::{contrastive, cosine_embedding, info_nce, margin_ranking, triplet_margin};
+pub use metrics::{ConfusionMatrix, accuracy, top_k_accuracy};
 pub use module::Module;
 pub use norm::{BatchNorm2d, LayerNorm, RMSNorm};
 pub use param::{Buffer, Param};
