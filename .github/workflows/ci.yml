@@ -157,14 +157,18 @@ jobs:
           python-version: "3.11"
       - uses: actions-rust-lang/setup-rust-toolchain@v1
       - uses: Swatinem/rust-cache@v2
+      - name: Create virtualenv
+        working-directory: ./python
+        run: python -m venv .venv
       - name: Install maturin and pytest
-        run: pip install maturin pytest
+        working-directory: ./python
+        run: source .venv/bin/activate && pip install maturin pytest
       - name: Build and install fastnn bindings
         working-directory: ./python
-        run: maturin develop --release
+        run: source .venv/bin/activate && maturin develop --release
       - name: Run pytest
         working-directory: ./python
-        run: python -m pytest tests/
+        run: source .venv/bin/activate && python -m pytest tests/
 
   # Python lint and format via ruff.
   ruff:
