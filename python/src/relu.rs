@@ -33,6 +33,11 @@ impl ReLU {
     /// No-op for ReLU.
     pub fn eval(&self) {}
 
+    /// No-op for ReLU (no parameters to move).
+    pub fn to(&self, _device: &str) -> PyResult<()> {
+        Ok(())
+    }
+
     fn __repr__(&self) -> String {
         "ReLU()".to_string()
     }

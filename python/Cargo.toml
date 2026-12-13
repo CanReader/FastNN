@@ -11,6 +11,9 @@ publish = false
 name = "_fastnn"
 crate-type = ["cdylib"]
 
+[features]
+cuda = ["fastnn/cuda"]
+
 [dependencies]
 fastnn = { path = ".." }
 pyo3 = { version = "0.23", features = ["extension-module"] }

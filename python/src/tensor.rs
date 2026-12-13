@@ -170,15 +170,61 @@ impl Tensor {
         }
     }
 
-    /// Device: "cpu" or "cuda".
+    /// Device: "cpu" or "cuda:{i}".
     pub fn device(&self) -> String {
-        match self.inner.device() {
-            Device::Cpu => "cpu".to_string(),
-            Device::Cuda(_) => "cuda".to_string(),
+        self.inner.device().to_string()
+    }
+
+    /// Whether this tensor lives on a CUDA device.
+    pub fn is_cuda(&self) -> bool {
+        self.inner.device().is_cuda()
+    }
+
+    /// Move this tensor to `device` ("cpu" or "cuda:{i}").
+    ///
+    /// Returns an error if CUDA is requested but unavailable.
+    pub fn to(&self, device: &str) -> PyResult<Tensor> {
+        let dev = parse_device(device)?;
+        Ok(Tensor {
+            inner: self.inner.to(dev),
+        })
+    }
+
+    /// Shorthand for `to("cuda")`. Panics without a GPU.
+    pub fn cuda(&self) -> PyResult<Tensor> {
+        self.to("cuda")
+    }
+
+    /// Shorthand for `to("cpu")`.
+    pub fn cpu(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.cpu(),
         }
     }
 
     fn __repr__(&self) -> String {
         format!("Tensor(shape={:?})", self.inner.shape())
+    }
+}
+
+/// Parse a device string ("cpu" or "cuda[:i]") into a [`Device`].
+pub(crate) fn parse_device(device: &str) -> PyResult<Device> {
+    match device {
+        "cpu" => Ok(Device::Cpu),
+        s if s == "cuda" || s.starts_with("cuda:") => {
+            let index: usize = s
+                .strip_prefix("cuda:")
+                .unwrap_or("0")
+                .parse()
+                .map_err(|_| {
+                    PyValueError::new_err(format!("invalid CUDA device index: {device}"))
+                })?;
+            Device::cuda(index).map_err(|e| {
+                PyValueError::new_err(format!("cannot move to CUDA device {index}: {e}"))
+            })
+        }
+        _ => Err(PyValueError::new_err(format!(
+            "unknown device: {device} (expected 'cpu' or 'cuda[:i]')"
+        ))),
     }
 }

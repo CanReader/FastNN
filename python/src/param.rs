@@ -2,7 +2,7 @@
 
 use pyo3::prelude::*;
 
-use crate::tensor::Tensor;
+use crate::tensor::{parse_device, Tensor};
 use ::fastnn::nn::param::Param as RustParam;
 
 /// Shared handle to a learnable tensor plus its gradient.
@@ -59,6 +59,16 @@ impl Param {
     /// Whether optimizers should update this parameter.
     pub fn is_trainable(&self) -> bool {
         self.inner.is_trainable()
+    }
+
+    /// Move this parameter's value to `device` ("cpu" or "cuda:{i}").
+    ///
+    /// Returns an error if CUDA is requested but unavailable.
+    pub fn to(&self, device: &str) -> PyResult<()> {
+        let dev = parse_device(device)?;
+        let val = self.inner.value();
+        self.inner.set_value(val.to(dev));
+        Ok(())
     }
 
     fn __repr__(&self) -> String {
