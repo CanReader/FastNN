@@ -31,6 +31,7 @@ fn fastnn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Sequential>()?;
     m.add_class::<Adam>()?;
     m.add_function(wrap_pyfunction!(cross_entropy, m)?)?;
+    m.add_function(wrap_pyfunction!(manual_seed, m)?)?;
     m.add_function(wrap_pyfunction!(save, m)?)?;
     m.add_function(wrap_pyfunction!(load, m)?)?;
     Ok(())
