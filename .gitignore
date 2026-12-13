@@ -28,3 +28,20 @@ desktop.ini
 
 # Model checkpoints
 *.fdl
+
+# Python
+.venv/
+venv/
+env/
+python/target/
+__pycache__/
+*.py[cod]
+*$py.class
+.pytest_cache/
+.mypy_cache/
+*.egg-info/
+*.egg
+dist/
+build/
+*.whl
+.ipynb_checkpoints

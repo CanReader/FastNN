@@ -1,0 +1,82 @@
+//! Sequential — chains layers in order.
+
+use pyo3::prelude::*;
+
+use crate::param::Param;
+use crate::tensor::Tensor;
+
+/// Runs its layers in order.
+#[pyclass]
+pub struct Sequential {
+    pub(crate) layers: Vec<Py<PyAny>>,
+}
+
+impl Default for Sequential {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+#[pymethods]
+impl Sequential {
+    #[new]
+    pub fn new() -> Self {
+        Self { layers: Vec::new() }
+    }
+
+    /// Append a layer (must have `.forward(tensor)` and `.parameters()`).
+    pub fn add(&mut self, layer: Py<PyAny>) {
+        self.layers.push(layer);
+    }
+
+    /// Forward through every layer in order.
+    pub fn forward(&self, x: &Tensor, py: Python) -> PyResult<Tensor> {
+        let mut out = x.inner.clone();
+        for layer in &self.layers {
+            let result: Tensor = layer
+                .call_method1(py, "forward", (Tensor { inner: out.clone() },))?
+                .extract(py)?;
+            out = result.inner;
+        }
+        Ok(Tensor { inner: out })
+    }
+
+    /// All learnable parameters from every layer.
+    pub fn parameters(&self, py: Python) -> PyResult<Vec<Py<Param>>> {
+        let mut params = Vec::new();
+        for layer in &self.layers {
+            let layer_params: Vec<Py<Param>> = layer.call_method0(py, "parameters")?.extract(py)?;
+            params.extend(layer_params);
+        }
+        Ok(params)
+    }
+
+    /// Training mode (calls .train() on each layer if present).
+    pub fn train(&self, py: Python) -> PyResult<()> {
+        for layer in &self.layers {
+            let _: Py<PyAny> = layer.call_method0(py, "train")?;
+        }
+        Ok(())
+    }
+
+    /// Inference mode (calls .eval() on each layer if present).
+    pub fn eval(&self, py: Python) -> PyResult<()> {
+        for layer in &self.layers {
+            let _: Py<PyAny> = layer.call_method0(py, "eval")?;
+        }
+        Ok(())
+    }
+
+    pub fn len(&self) -> usize {
+        self.layers.len()
+    }
+
+    /// Whether the sequence contains no layers.
+    pub fn is_empty(&self) -> bool {
+        self.layers.is_empty()
+    }
+
+    fn __repr__(&self) -> String {
+        format!("Sequential({} layers)", self.layers.len())
+    }
+}
