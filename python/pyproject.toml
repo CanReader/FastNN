@@ -1,0 +1,35 @@
+[build-system]
+requires = ["maturin>=1.5,<2.0"]
+build-backend = "maturin"
+
+[project]
+name = "fastnn"
+version = "0.3.3"
+requires-python = ">=3.8"
+classifiers = [
+    "Programming Language :: Rust",
+    "Programming Language :: Python :: Implementation :: CPython",
+    "Intended Audience :: Science/Research",
+    "Topic :: Scientific/Engineering :: Artificial Intelligence",
+    "License :: OSI Approved :: MIT License",
+]
+dependencies = ["numpy>=1.21"]
+
+[tool.maturin]
+manifest-path = "Cargo.toml"
+module-name = "fastnn"
+
+[tool.ruff]
+line-length = 100
+target-version = "py38"
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "C4", "SIM", "TRY", "RUF"]
+ignore = ["E501"]
+fixable = ["E", "F", "I", "B", "C4", "SIM", "TRY", "RUF"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["fastnn"]
+
+[tool.ruff.format]
+preview = true
