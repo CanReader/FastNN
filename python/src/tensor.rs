@@ -84,6 +84,11 @@ impl Tensor {
         Ok(py_array)
     }
 
+    /// Number of elements.
+    pub fn numel(&self) -> usize {
+        self.inner.numel()
+    }
+
     /// Shape as a list of ints.
     pub fn shape(&self) -> Vec<usize> {
         self.inner.shape().to_vec()
