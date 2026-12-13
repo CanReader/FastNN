@@ -3,7 +3,7 @@
 use pyo3::prelude::*;
 
 use crate::param::Param;
-use crate::tensor::Tensor;
+use crate::tensor::{parse_device, Tensor};
 use ::fastnn::nn::{Linear as RustLinear, Module};
 
 /// Fully connected layer: `y = x · Wᵀ + b` over the last dimension.
@@ -43,6 +43,17 @@ impl Linear {
 
     pub fn out_features(&self) -> usize {
         self.inner.out_features()
+    }
+
+    /// Move all parameters (weight, bias) to `device` ("cpu" or "cuda:{i}").
+    ///
+    /// Returns an error if CUDA is requested but unavailable.
+    pub fn to(&self, device: &str) -> PyResult<()> {
+        let dev = parse_device(device)?;
+        for (_, p) in self.inner.named_parameters() {
+            p.set_value(p.value().to(dev));
+        }
+        Ok(())
     }
 
     /// No-op for Linear (no dropout/batchnorm state).

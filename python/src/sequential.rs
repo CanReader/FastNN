@@ -67,6 +67,16 @@ impl Sequential {
         Ok(())
     }
 
+    /// Move every layer's parameters to `device` ("cpu" or "cuda:{i}").
+    ///
+    /// Returns an error if CUDA is requested but unavailable.
+    pub fn to(&self, device: &str, py: Python) -> PyResult<()> {
+        for layer in &self.layers {
+            let _: Py<PyAny> = layer.call_method1(py, "to", (device,))?;
+        }
+        Ok(())
+    }
+
     pub fn len(&self) -> usize {
         self.layers.len()
     }
