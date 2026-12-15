@@ -3,14 +3,19 @@
 
 use crate::autograd::Backward;
 use crate::tensor::Tensor;
+use crate::tensor::ops::Cost;
 
 /// `g · f(x)`, with `f` evaluated on the host.
 pub(crate) fn elementwise(
     grad: &Tensor,
     input: &Tensor,
+    cost: Cost,
     f: impl Fn(f32) -> f32 + Send + Sync,
 ) -> Tensor {
-    let local = Tensor::from_vec(crate::tensor::ops::map(&input.to_vec(), f), input.shape());
+    let local = Tensor::from_vec(
+        crate::tensor::ops::map(&input.to_vec(), cost, f),
+        input.shape(),
+    );
     grad.mul(&local.to(grad.device()))
 }
 
@@ -75,7 +80,7 @@ pub struct AbsBackward {
 
 impl Backward for AbsBackward {
     fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
-        vec![elementwise(grad, &self.input, |x| {
+        vec![elementwise(grad, &self.input, Cost::Cheap, |x| {
             x.signum() * (x != 0.0) as i32 as f32
         })]
     }
@@ -93,7 +98,9 @@ pub struct PowBackward {
 impl Backward for PowBackward {
     fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
         let p = self.exponent;
-        vec![elementwise(grad, &self.input, move |x| p * x.powf(p - 1.0))]
+        vec![elementwise(grad, &self.input, Cost::Expensive, move |x| {
+            p * x.powf(p - 1.0)
+        })]
     }
     fn name(&self) -> &'static str {
         "Pow"
@@ -110,7 +117,7 @@ pub struct ClampBackward {
 impl Backward for ClampBackward {
     fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
         let (lo, hi) = (self.lo, self.hi);
-        vec![elementwise(grad, &self.input, move |x| {
+        vec![elementwise(grad, &self.input, Cost::Cheap, move |x| {
             ((lo..=hi).contains(&x)) as i32 as f32
         })]
     }
