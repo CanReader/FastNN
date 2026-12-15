@@ -4,6 +4,7 @@
 use crate::autograd::Backward;
 use crate::cuda::{ffi, kernels};
 use crate::tensor::Tensor;
+use crate::tensor::ops::Cost;
 use crate::tensor::storage::Storage;
 
 use super::unary::elementwise;
@@ -28,8 +29,9 @@ pub struct ReluBackward {
 
 impl Backward for ReluBackward {
     fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
-        let out = fused(grad, &self.input, ffi::fastnn_cuda_relu_backward)
-            .unwrap_or_else(|| elementwise(grad, &self.input, |x| (x > 0.0) as i32 as f32));
+        let out = fused(grad, &self.input, ffi::fastnn_cuda_relu_backward).unwrap_or_else(|| {
+            elementwise(grad, &self.input, Cost::Cheap, |x| (x > 0.0) as i32 as f32)
+        });
         vec![out]
     }
     fn name(&self) -> &'static str {
@@ -80,7 +82,7 @@ pub struct GeluBackward {
 impl Backward for GeluBackward {
     fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
         let out = fused(grad, &self.input, ffi::fastnn_cuda_gelu_backward)
-            .unwrap_or_else(|| elementwise(grad, &self.input, gelu_derivative));
+            .unwrap_or_else(|| elementwise(grad, &self.input, Cost::Expensive, gelu_derivative));
         vec![out]
     }
     fn name(&self) -> &'static str {
@@ -96,7 +98,7 @@ pub struct SiluBackward {
 impl Backward for SiluBackward {
     fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
         let out = fused(grad, &self.input, ffi::fastnn_cuda_silu_backward)
-            .unwrap_or_else(|| elementwise(grad, &self.input, silu_derivative));
+            .unwrap_or_else(|| elementwise(grad, &self.input, Cost::Expensive, silu_derivative));
         vec![out]
     }
     fn name(&self) -> &'static str {
@@ -113,7 +115,7 @@ pub struct LeakyReluBackward {
 impl Backward for LeakyReluBackward {
     fn backward(&self, grad: &Tensor) -> Vec<Tensor> {
         let slope = self.slope;
-        vec![elementwise(grad, &self.input, move |x| {
+        vec![elementwise(grad, &self.input, Cost::Cheap, move |x| {
             if x > 0.0 { 1.0 } else { slope }
         })]
     }

@@ -9,43 +9,63 @@ use crate::cuda::{ffi, kernels};
 use crate::tensor::Tensor;
 use crate::tensor::storage::Storage;
 
-use super::unary_op;
+use super::{Cost, unary_op};
 
 impl Tensor {
     /// `max(0, x)`.
     pub fn relu(&self) -> Tensor {
-        unary_op(self, |x| x.max(0.0), ffi::fastnn_cuda_relu).with_grad(&[self], || ReluBackward {
-            input: self.detach(),
-        })
+        unary_op(self, Cost::Cheap, |x| x.max(0.0), ffi::fastnn_cuda_relu).with_grad(
+            &[self],
+            || ReluBackward {
+                input: self.detach(),
+            },
+        )
     }
 
     /// `1 / (1 + e^-x)`.
     pub fn sigmoid(&self) -> Tensor {
-        let out = unary_op(self, sigmoid_scalar, ffi::fastnn_cuda_sigmoid);
+        let out = unary_op(
+            self,
+            Cost::Expensive,
+            sigmoid_scalar,
+            ffi::fastnn_cuda_sigmoid,
+        );
         let saved = out.clone();
         out.with_grad(&[self], || SigmoidBackward { output: saved })
     }
 
     /// Hyperbolic tangent.
     pub fn tanh(&self) -> Tensor {
-        let out = unary_op(self, f32::tanh, ffi::fastnn_cuda_tanh_forward);
+        let out = unary_op(
+            self,
+            Cost::Expensive,
+            f32::tanh,
+            ffi::fastnn_cuda_tanh_forward,
+        );
         let saved = out.clone();
         out.with_grad(&[self], || TanhBackward { output: saved })
     }
 
     /// Exact GELU, `x · Φ(x)`, the transformer default.
     pub fn gelu(&self) -> Tensor {
-        unary_op(self, gelu_scalar, ffi::fastnn_cuda_gelu).with_grad(&[self], || GeluBackward {
-            input: self.detach(),
-        })
+        unary_op(self, Cost::Expensive, gelu_scalar, ffi::fastnn_cuda_gelu).with_grad(
+            &[self],
+            || GeluBackward {
+                input: self.detach(),
+            },
+        )
     }
 
     /// SiLU / swish, `x · sigmoid(x)`.
     pub fn silu(&self) -> Tensor {
-        unary_op(self, |x| x * sigmoid_scalar(x), ffi::fastnn_cuda_silu).with_grad(&[self], || {
-            SiluBackward {
-                input: self.detach(),
-            }
+        unary_op(
+            self,
+            Cost::Expensive,
+            |x| x * sigmoid_scalar(x),
+            ffi::fastnn_cuda_silu,
+        )
+        .with_grad(&[self], || SiluBackward {
+            input: self.detach(),
         })
     }
 
@@ -53,7 +73,11 @@ impl Tensor {
     pub fn leaky_relu(&self, slope: f32) -> Tensor {
         let out = match self.storage() {
             Storage::Cpu(data) => Tensor::from_vec(
-                super::map(data, move |x| if x > 0.0 { x } else { slope * x }),
+                super::map(
+                    data,
+                    Cost::Cheap,
+                    move |x| if x > 0.0 { x } else { slope * x },
+                ),
                 self.shape(),
             ),
             Storage::Cuda(buf) => {

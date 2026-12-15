@@ -6,7 +6,7 @@ use crate::autograd::ops::arith::{
 use crate::cuda::ffi;
 use crate::tensor::Tensor;
 
-use super::{binary_op, scalar_op};
+use super::{Cost, binary_op, scalar_op};
 
 impl Tensor {
     /// `self + other`, broadcasting.
@@ -45,8 +45,14 @@ impl Tensor {
 
     /// `self + s`. The gradient passes straight through.
     pub fn add_scalar(&self, s: f32) -> Tensor {
-        scalar_op(self, s, |x, s| x + s, ffi::fastnn_cuda_add_scalar)
-            .with_grad(&[self], || MulScalarBackward { factor: 1.0 })
+        scalar_op(
+            self,
+            s,
+            Cost::Cheap,
+            |x, s| x + s,
+            ffi::fastnn_cuda_add_scalar,
+        )
+        .with_grad(&[self], || MulScalarBackward { factor: 1.0 })
     }
 
     /// `self - s`.
@@ -56,8 +62,14 @@ impl Tensor {
 
     /// `self * s`.
     pub fn mul_scalar(&self, s: f32) -> Tensor {
-        scalar_op(self, s, |x, s| x * s, ffi::fastnn_cuda_mul_scalar)
-            .with_grad(&[self], || MulScalarBackward { factor: s })
+        scalar_op(
+            self,
+            s,
+            Cost::Cheap,
+            |x, s| x * s,
+            ffi::fastnn_cuda_mul_scalar,
+        )
+        .with_grad(&[self], || MulScalarBackward { factor: s })
     }
 
     /// `self / s`.
