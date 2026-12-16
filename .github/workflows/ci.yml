@@ -145,12 +145,54 @@ jobs:
       - name: Parity tests (skip themselves without a device)
         run: cargo test --features cuda --test cuda_parity -- --test-threads=1
 
+  # Python bindings: build with maturin, install into a venv, run pytest.
+  python-tests:
+    name: Python tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - uses: actions-rust-lang/setup-rust-toolchain@v1
+      - uses: Swatinem/rust-cache@v2
+      - name: Create virtualenv
+        working-directory: ./python
+        run: python -m venv .venv
+      - name: Install maturin and pytest
+        working-directory: ./python
+        run: source .venv/bin/activate && pip install maturin pytest
+      - name: Build and install fastnn bindings
+        working-directory: ./python
+        run: source .venv/bin/activate && maturin develop --release
+      - name: Run pytest
+        working-directory: ./python
+        run: source .venv/bin/activate && python -m pytest tests/
+
+  # Python lint and format via ruff.
+  ruff:
+    name: Ruff
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v6
+        with:
+          python-version: "3.11"
+      - name: Install ruff
+        run: pip install ruff
+      - name: Check formatting
+        run: ruff format --check python/
+      - name: Run linter
+        run: ruff check python/
+
   # The one check branch protection requires. Jobs can be renamed or added
   # here without touching the repository settings.
   ci-passed:
     name: CI passed
     if: always()
-    needs: [fmt, clippy, test, msrv, docs, package, cuda]
+    needs: [fmt, clippy, test, msrv, docs, package, cuda, python-tests, ruff]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:

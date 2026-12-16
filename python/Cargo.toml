@@ -1,0 +1,23 @@
+[package]
+name = "fastnn-python"
+version = "0.3.3"
+edition = "2024"
+rust-version = "1.87"
+description = "Python bindings for the fastnn deep learning library"
+license = "MIT"
+publish = false
+
+[lib]
+name = "_fastnn"
+crate-type = ["cdylib"]
+
+[features]
+cuda = ["fastnn/cuda"]
+
+[dependencies]
+fastnn = { path = ".." }
+pyo3 = { version = "0.23", features = ["extension-module"] }
+numpy = "0.23"
+
+[workspace]
+# Standalone crate; the root fastnn crate is pulled in by path.

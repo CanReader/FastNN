@@ -55,6 +55,52 @@ cargo add fastnn --features cuda   # with the CUDA kernels
 Needs Rust 1.87 or newer. With `--features cuda` you also need the CUDA toolkit,
 11.8 or newer, for GPUs from Turing to Hopper (compute capability 7.5 to 9.0).
 
+### Python bindings
+
+FastNN can also be used from Python via [`maturin`](https://maturin.rs)-built
+PyO3 bindings. The Python module mirrors the Rust API: tensors, layers,
+optimizers, losses, and checkpoints all work the same way.
+
+```bash
+pip install maturin
+maturin develop          # from the python/ directory
+```
+
+```python
+import fastnn as fn
+import numpy as np
+
+# Build a model
+model = fn.Sequential()
+model.add(fn.Linear(784, 128))
+model.add(fn.ReLU())
+model.add(fn.Linear(128, 10))
+
+# Train one step
+x = fn.Tensor.from_numpy(np.random.randn(64, 784).astype(np.float32))
+targets = [0] * 64
+opt = fn.Adam(model.parameters(), lr=1e-3)
+
+logits = model.forward(x)
+loss = fn.cross_entropy(logits, targets)
+opt.zero_grad()
+loss.backward()
+opt.step()
+
+print(f"loss: {loss.item():.4f}")
+
+# Save and resume
+fn.save(model, "model.fdl")
+model2 = fn.Sequential()
+model2.add(fn.Linear(784, 128))
+model2.add(fn.ReLU())
+model2.add(fn.Linear(128, 10))
+fn.load(model2, "model.fdl")
+```
+
+The bindings live in `python/` and are tested with `pytest`. See `python/tests/`
+for examples.
+
 ## Quick start
 
 An MNIST training loop:
