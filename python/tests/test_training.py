@@ -67,3 +67,34 @@ def test_train_eval_mode():
     model.add(fn.ReLU())
     model.train()
     model.eval()  # should not raise
+
+
+class Plain:
+    """Only what `Sequential.add` asks for: `forward` and `parameters`."""
+
+    def forward(self, x):
+        return x
+
+    def parameters(self):
+        return []
+
+
+class Recorder(Plain):
+    def __init__(self):
+        self.calls = []
+
+    def train(self):
+        self.calls.append("train")
+
+    def eval(self):
+        self.calls.append("eval")
+
+
+def test_train_and_eval_skip_layers_without_them():
+    recorder = Recorder()
+    model = fn.Sequential()
+    model.add(Plain())
+    model.add(recorder)
+    model.train()
+    model.eval()
+    assert recorder.calls == ["train", "eval"]
