@@ -1,5 +1,6 @@
 //! Linear — fully connected layer.
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use crate::param::Param;
@@ -22,10 +23,23 @@ impl Linear {
     }
 
     /// Forward pass.
-    pub fn forward(&self, x: &Tensor) -> Tensor {
-        Tensor {
-            inner: self.inner.forward(&x.inner),
+    pub fn forward(&self, x: &Tensor) -> PyResult<Tensor> {
+        let in_features = self.inner.in_features();
+        if x.inner.shape().last() != Some(&in_features) {
+            return Err(PyValueError::new_err(format!(
+                "Linear expects {in_features} input features, got shape {:?}",
+                x.inner.shape()
+            )));
         }
+        let (input, layer) = (x.inner.device(), self.inner.weight.device());
+        if input != layer {
+            return Err(PyValueError::new_err(format!(
+                "Linear: the input is on {input} but the layer is on {layer}"
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.forward(&x.inner),
+        })
     }
 
     /// Learnable parameters (weight, bias).
