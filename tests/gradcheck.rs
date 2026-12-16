@@ -191,8 +191,30 @@ fn reductions() {
         x[0].sum_axis(1).mul(&w).sum()
     });
     let w = sample(&[3]);
-    gradcheck("mean_axis 1", &[x], move |x| {
+    gradcheck("mean_axis 1", &[x.clone()], move |x| {
         x[0].mean_axis(1).mul(&w).sum()
+    });
+
+    gradcheck("prod", &[positive(&[3, 4]).clone()], |x| x[0].prod());
+    gradcheck("prod_axis 0", &[positive(&[3, 4]).clone()], |x| {
+        x[0].prod_axis(0).sum()
+    });
+    gradcheck("prod_axis 1", &[positive(&[3, 4]).clone()], |x| {
+        x[0].prod_axis(1).sum()
+    });
+
+    gradcheck("std", &[x.clone()], |x| x[0].std());
+    gradcheck("std_axis 0", &[x.clone()], |x| x[0].std_axis(0).sum());
+    gradcheck("std_axis 1", &[x.clone()], |x| x[0].std_axis(1).sum());
+
+    gradcheck("cumsum 0", &[x.clone()], |x| x[0].cumsum(0).sum());
+    gradcheck("cumsum 1", &[x.clone()], |x| x[0].cumsum(1).sum());
+
+    gradcheck("cumprod 0", &[positive(&[3, 4]).clone()], |x| {
+        x[0].cumprod(0).sum()
+    });
+    gradcheck("cumprod 1", &[positive(&[3, 4]).clone()], |x| {
+        x[0].cumprod(1).sum()
     });
 }
 
