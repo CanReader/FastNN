@@ -17,6 +17,19 @@ impl Default for Sequential {
     }
 }
 
+impl Sequential {
+    /// Call `method` on every layer that has it.
+    fn call_if_present(&self, py: Python, method: &str) -> PyResult<()> {
+        for layer in &self.layers {
+            let layer = layer.bind(py);
+            if layer.hasattr(method)? {
+                layer.call_method0(method)?;
+            }
+        }
+        Ok(())
+    }
+}
+
 #[pymethods]
 impl Sequential {
     #[new]
@@ -53,18 +66,12 @@ impl Sequential {
 
     /// Training mode (calls .train() on each layer if present).
     pub fn train(&self, py: Python) -> PyResult<()> {
-        for layer in &self.layers {
-            let _: Py<PyAny> = layer.call_method0(py, "train")?;
-        }
-        Ok(())
+        self.call_if_present(py, "train")
     }
 
     /// Inference mode (calls .eval() on each layer if present).
     pub fn eval(&self, py: Python) -> PyResult<()> {
-        for layer in &self.layers {
-            let _: Py<PyAny> = layer.call_method0(py, "eval")?;
-        }
-        Ok(())
+        self.call_if_present(py, "eval")
     }
 
     /// Move every layer's parameters to `device` ("cpu" or "cuda:{i}").
