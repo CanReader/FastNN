@@ -1,6 +1,6 @@
 //! Module-level functions: cross_entropy, save, load.
 
-use pyo3::exceptions::PyRuntimeError;
+use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use std::collections::BTreeMap;
 
@@ -13,10 +13,28 @@ use ::fastnn::tensor::Tensor as RustTensor;
 
 /// Mean cross-entropy of raw `logits` `[batch, classes]` against integer class targets.
 #[pyfunction]
-pub fn cross_entropy(logits: &Tensor, targets: Vec<usize>) -> Tensor {
-    Tensor {
-        inner: rust_cross_entropy(&logits.inner, &targets),
+pub fn cross_entropy(logits: &Tensor, targets: Vec<usize>) -> PyResult<Tensor> {
+    let shape = logits.inner.shape();
+    if shape.len() != 2 {
+        return Err(PyValueError::new_err(format!(
+            "cross_entropy expects [batch, classes], got {shape:?}"
+        )));
     }
+    let (batch, classes) = (shape[0], shape[1]);
+    if targets.len() != batch {
+        return Err(PyValueError::new_err(format!(
+            "cross_entropy: {} targets for {batch} rows",
+            targets.len()
+        )));
+    }
+    if let Some(bad) = targets.iter().find(|&&t| t >= classes) {
+        return Err(PyValueError::new_err(format!(
+            "cross_entropy: target {bad} outside 0..{classes}"
+        )));
+    }
+    Ok(Tensor {
+        inner: rust_cross_entropy(&logits.inner, &targets),
+    })
 }
 
 /// Save a model's weights to a `.fdl` file.

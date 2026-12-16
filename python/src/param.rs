@@ -1,5 +1,6 @@
 //! Param — shared handle to a learnable tensor (+ gradient).
 
+use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use crate::tensor::{parse_device, Tensor};
@@ -22,8 +23,16 @@ impl Param {
     }
 
     /// Replace the value for every handle. Shape must not change.
-    pub fn set_value(&self, tensor: &Tensor) {
+    pub fn set_value(&self, tensor: &Tensor) -> PyResult<()> {
+        if self.inner.shape() != tensor.inner.shape() {
+            return Err(PyValueError::new_err(format!(
+                "Param::set_value: shape must stay {:?}, got {:?}",
+                self.inner.shape(),
+                tensor.inner.shape()
+            )));
+        }
         self.inner.set_value(tensor.inner.clone());
+        Ok(())
     }
 
     /// Shape of the parameter.

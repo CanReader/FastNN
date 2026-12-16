@@ -116,38 +116,35 @@ impl Tensor {
     }
 
     /// `self + other` (broadcasting).
-    pub fn add(&self, other: &Tensor) -> Tensor {
-        Tensor {
-            inner: self.inner.add(&other.inner),
-        }
+    pub fn add(&self, other: &Tensor) -> PyResult<Tensor> {
+        let inner = self.inner.try_add(&other.inner).map_err(value_error)?;
+        Ok(Tensor { inner })
     }
 
     /// `self + other` (broadcasting) — enables `a + b` syntax.
-    pub fn __add__(&self, other: &Tensor) -> Tensor {
+    pub fn __add__(&self, other: &Tensor) -> PyResult<Tensor> {
         self.add(other)
     }
 
     /// `self * other` element-wise (broadcasting).
-    pub fn mul(&self, other: &Tensor) -> Tensor {
-        Tensor {
-            inner: self.inner.mul(&other.inner),
-        }
+    pub fn mul(&self, other: &Tensor) -> PyResult<Tensor> {
+        let inner = self.inner.try_mul(&other.inner).map_err(value_error)?;
+        Ok(Tensor { inner })
     }
 
     /// `self * other` element-wise (broadcasting) — enables `a * b` syntax.
-    pub fn __mul__(&self, other: &Tensor) -> Tensor {
+    pub fn __mul__(&self, other: &Tensor) -> PyResult<Tensor> {
         self.mul(other)
     }
 
     /// `self @ other` (matmul).
-    pub fn matmul(&self, other: &Tensor) -> Tensor {
-        Tensor {
-            inner: self.inner.matmul(&other.inner),
-        }
+    pub fn matmul(&self, other: &Tensor) -> PyResult<Tensor> {
+        let inner = self.inner.try_matmul(&other.inner).map_err(value_error)?;
+        Ok(Tensor { inner })
     }
 
     /// `self @ other` (matmul) — enables `a @ b` syntax.
-    pub fn __matmul__(&self, other: &Tensor) -> Tensor {
+    pub fn __matmul__(&self, other: &Tensor) -> PyResult<Tensor> {
         self.matmul(other)
     }
 
@@ -159,8 +156,15 @@ impl Tensor {
     }
 
     /// Propagate gradients from this scalar loss back to parameters.
-    pub fn backward(&self) {
+    pub fn backward(&self) -> PyResult<()> {
+        if self.inner.numel() != 1 {
+            return Err(PyValueError::new_err(format!(
+                "Tensor::backward() needs a scalar loss, got shape {:?}",
+                self.inner.shape()
+            )));
+        }
         self.inner.backward();
+        Ok(())
     }
 
     /// The same data with its graph link cut.
@@ -205,6 +209,11 @@ impl Tensor {
     fn __repr__(&self) -> String {
         format!("Tensor(shape={:?})", self.inner.shape())
     }
+}
+
+/// A shape or device mismatch from a `try_*` op, as a Python `ValueError`.
+fn value_error(e: ::fastnn::Error) -> PyErr {
+    PyValueError::new_err(e.to_string())
 }
 
 /// Parse a device string ("cpu" or "cuda[:i]") into a [`Device`].
