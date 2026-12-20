@@ -76,3 +76,4 @@ pub fn load(py: Python, model: &Sequential, path: &str) -> PyResult<()> {
 pub fn manual_seed(seed: u64) {
     rust_manual_seed(seed);
 }
+

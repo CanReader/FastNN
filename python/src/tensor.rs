@@ -126,6 +126,17 @@ impl Tensor {
         self.add(other)
     }
 
+    /// `self - other` (broadcasting).
+    pub fn sub(&self, other: &Tensor) -> PyResult<Tensor> {
+        let inner = self.inner.try_sub(&other.inner).map_err(value_error)?;
+        Ok(Tensor { inner })
+    }
+
+    /// `self - other` (broadcasting) — enables `a - b` syntax.
+    pub fn __sub__(&self, other: &Tensor) -> PyResult<Tensor> {
+        self.sub(other)
+    }
+
     /// `self * other` element-wise (broadcasting).
     pub fn mul(&self, other: &Tensor) -> PyResult<Tensor> {
         let inner = self.inner.try_mul(&other.inner).map_err(value_error)?;
@@ -135,6 +146,359 @@ impl Tensor {
     /// `self * other` element-wise (broadcasting) — enables `a * b` syntax.
     pub fn __mul__(&self, other: &Tensor) -> PyResult<Tensor> {
         self.mul(other)
+    }
+
+    /// `self / other` (broadcasting).
+    pub fn div(&self, other: &Tensor) -> PyResult<Tensor> {
+        let inner = self.inner.try_div(&other.inner).map_err(value_error)?;
+        Ok(Tensor { inner })
+    }
+
+    /// `self / other` (broadcasting) — enables `a / b` syntax.
+    pub fn __truediv__(&self, other: &Tensor) -> PyResult<Tensor> {
+        self.div(other)
+    }
+
+    /// `self + s`.
+    pub fn add_scalar(&self, s: f32) -> Tensor {
+        Tensor {
+            inner: self.inner.add_scalar(s),
+        }
+    }
+
+    /// `self - s`.
+    pub fn sub_scalar(&self, s: f32) -> Tensor {
+        Tensor {
+            inner: self.inner.sub_scalar(s),
+        }
+    }
+
+    /// `self * s`.
+    pub fn mul_scalar(&self, s: f32) -> Tensor {
+        Tensor {
+            inner: self.inner.mul_scalar(s),
+        }
+    }
+
+    /// `self / s`.
+    pub fn div_scalar(&self, s: f32) -> Tensor {
+        Tensor {
+            inner: self.inner.div_scalar(s),
+        }
+    }
+
+    /// `-self`.
+    pub fn neg(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.neg(),
+        }
+    }
+
+    /// `e^self`.
+    pub fn exp(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.exp(),
+        }
+    }
+
+    /// Natural log.
+    pub fn log(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.log(),
+        }
+    }
+
+    /// `√self`.
+    pub fn sqrt(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.sqrt(),
+        }
+    }
+
+    /// `|self|`.
+    pub fn abs(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.abs(),
+        }
+    }
+
+    /// `self` raised to a constant power.
+    pub fn powf(&self, exponent: f32) -> Tensor {
+        Tensor {
+            inner: self.inner.powf(exponent),
+        }
+    }
+
+    /// `self * self`.
+    pub fn square(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.square(),
+        }
+    }
+
+    /// Clip every element into `[lo, hi]`.
+    pub fn clamp(&self, lo: f32, hi: f32) -> Tensor {
+        Tensor {
+            inner: self.inner.clamp(lo, hi),
+        }
+    }
+
+    /// `max(0, x)`.
+    pub fn relu(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.relu(),
+        }
+    }
+
+    /// `tanh(self)`.
+    pub fn tanh(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.tanh(),
+        }
+    }
+
+    /// `sigmoid(self)`.
+    pub fn sigmoid(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.sigmoid(),
+        }
+    }
+
+    /// GELU activation.
+    pub fn gelu(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.gelu(),
+        }
+    }
+
+    /// SiLU (Swish) activation.
+    pub fn silu(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.silu(),
+        }
+    }
+
+    /// Leaky ReLU with negative slope `alpha`.
+    pub fn leaky_relu(&self, alpha: f32) -> Tensor {
+        Tensor {
+            inner: self.inner.leaky_relu(alpha),
+        }
+    }
+
+    /// Softmax over the last dimension.
+    pub fn softmax(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.softmax(),
+        }
+    }
+
+    /// Log-softmax over the last dimension.
+    pub fn log_softmax(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.log_softmax(),
+        }
+    }
+
+    /// Sum of every element, as a `[1]` tensor.
+    pub fn sum(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.sum(),
+        }
+    }
+
+    /// Mean of every element, as a `[1]` tensor.
+    pub fn mean(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.mean(),
+        }
+    }
+
+    /// Standard deviation of every element, as a `[1]` tensor.
+    pub fn std(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.std(),
+        }
+    }
+
+    /// Population variance of every element.
+    pub fn variance(&self) -> f32 {
+        self.inner.variance()
+    }
+
+    /// Product of every element, as a `[1]` tensor.
+    pub fn prod(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.prod(),
+        }
+    }
+
+    /// Sum along `axis`.
+    pub fn sum_axis(&self, axis: usize) -> PyResult<Tensor> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "sum_axis: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.sum_axis(axis),
+        })
+    }
+
+    /// Mean along `axis`.
+    pub fn mean_axis(&self, axis: usize) -> PyResult<Tensor> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "mean_axis: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.mean_axis(axis),
+        })
+    }
+
+    /// Standard deviation along `axis`.
+    pub fn std_axis(&self, axis: usize) -> PyResult<Tensor> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "std_axis: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.std_axis(axis),
+        })
+    }
+
+    /// Product along `axis`.
+    pub fn prod_axis(&self, axis: usize) -> PyResult<Tensor> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "prod_axis: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.prod_axis(axis),
+        })
+    }
+
+    /// Cumulative sum along `axis`.
+    pub fn cumsum(&self, axis: usize) -> PyResult<Tensor> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "cumsum: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.cumsum(axis),
+        })
+    }
+
+    /// Cumulative product along `axis`.
+    pub fn cumprod(&self, axis: usize) -> PyResult<Tensor> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "cumprod: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.cumprod(axis),
+        })
+    }
+
+    /// Index of the largest element along `axis`.
+    pub fn argmax(&self, axis: usize) -> PyResult<Vec<usize>> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "argmax: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(self.inner.argmax(axis))
+    }
+
+    /// Largest element.
+    pub fn max(&self) -> f32 {
+        self.inner.max()
+    }
+
+    /// Smallest element.
+    pub fn min(&self) -> f32 {
+        self.inner.min()
+    }
+
+    /// Swap the last two dimensions.
+    pub fn transpose(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.transpose(),
+        }
+    }
+
+    /// Alias for [`transpose`](Tensor::transpose).
+    pub fn t(&self) -> Tensor {
+        self.transpose()
+    }
+
+    /// Same elements under a new shape. One dim may be `-1`.
+    pub fn reshape(&self, dims: Vec<i64>) -> PyResult<Tensor> {
+        let inner = self.inner.try_reshape(&dims).map_err(value_error)?;
+        Ok(Tensor { inner })
+    }
+
+    /// Collapse everything into one dimension.
+    pub fn flatten(&self) -> Tensor {
+        Tensor {
+            inner: self.inner.flatten(),
+        }
+    }
+
+    /// Insert a dimension of size 1 at `axis`.
+    pub fn unsqueeze(&self, axis: usize) -> PyResult<Tensor> {
+        if axis > self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "unsqueeze: axis {axis} past shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.unsqueeze(axis),
+        })
+    }
+
+    /// Drop the dimension at `axis`, which must have size 1.
+    pub fn squeeze(&self, axis: usize) -> PyResult<Tensor> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "squeeze: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.squeeze(axis),
+        })
+    }
+
+    /// A `len`-long slice of dimension `axis`, starting at `start`.
+    pub fn narrow(&self, axis: usize, start: usize, len: usize) -> PyResult<Tensor> {
+        if axis >= self.inner.ndim() {
+            return Err(PyValueError::new_err(format!(
+                "narrow: axis {axis} out of range for shape {:?}",
+                self.inner.shape()
+            )));
+        }
+        Ok(Tensor {
+            inner: self.inner.narrow(axis, start, len),
+        })
+    }
+
+    /// Gather rows `ids` from a `[rows, cols]` table.
+    pub fn index_select(&self, ids: Vec<usize>) -> PyResult<Tensor> {
+        let inner = self.inner.try_index_select(&ids).map_err(value_error)?;
+        Ok(Tensor { inner })
     }
 
     /// `self @ other` (matmul).
@@ -148,11 +512,28 @@ impl Tensor {
         self.matmul(other)
     }
 
-    /// `max(0, x)`.
-    pub fn relu(&self) -> Tensor {
-        Tensor {
-            inner: self.inner.relu(),
+    /// Join tensors along an existing dimension.
+    #[staticmethod]
+    pub fn cat(tensors: Vec<Tensor>, axis: usize) -> PyResult<Tensor> {
+        if tensors.is_empty() {
+            return Err(PyValueError::new_err("cat: needs at least one tensor"));
         }
+        let parts: Vec<&RustTensor> = tensors.iter().map(|t| &t.inner).collect();
+        Ok(Tensor {
+            inner: RustTensor::cat(&parts, axis),
+        })
+    }
+
+    /// Join tensors along a new dimension inserted at `axis`.
+    #[staticmethod]
+    pub fn stack(tensors: Vec<Tensor>, axis: usize) -> PyResult<Tensor> {
+        if tensors.is_empty() {
+            return Err(PyValueError::new_err("stack: needs at least one tensor"));
+        }
+        let parts: Vec<&RustTensor> = tensors.iter().map(|t| &t.inner).collect();
+        Ok(Tensor {
+            inner: RustTensor::stack(&parts, axis),
+        })
     }
 
     /// Propagate gradients from this scalar loss back to parameters.
