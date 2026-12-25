@@ -29,11 +29,15 @@ impl Embedding {
     }
 
     pub fn forward(&self, x: &Tensor) -> PyResult<Tensor> {
-        // Embedding.forward expects a tensor of ids - but it's designed for index_select
-        // For now, delegate to lookup if the tensor is 1-D
         let ids: Vec<usize> = x.inner.to_vec().into_iter().map(|v| v as usize).collect();
+        let mut shape: Vec<i64> = x.inner.shape().iter().map(|&d| d as i64).collect();
+        shape.push(self.inner.dim() as i64);
+        let result = self.inner.lookup(&ids);
+        let reshaped = result
+            .try_reshape(&shape)
+            .map_err(|e| pyo3::exceptions::PyValueError::new_err(e.to_string()))?;
         Ok(Tensor {
-            inner: self.inner.lookup(&ids),
+            inner: reshaped,
         })
     }
 

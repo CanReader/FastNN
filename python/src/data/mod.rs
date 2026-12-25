@@ -216,7 +216,7 @@ impl Mnist {
             .into_iter()
             .map(|v| v as f32)
             .collect();
-        let targets = RustTensor::from_vec(labels, &[dataset.len()]);
+        let targets = RustTensor::from_vec(labels, &[dataset.len(), 1]);
         Ok((Tensor { inner: images }, Tensor { inner: targets }))
     }
 }

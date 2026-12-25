@@ -4,7 +4,7 @@ use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
 use std::collections::BTreeMap;
 
-use crate::sequential::Sequential;
+use crate::nn::sequential::Sequential;
 use crate::tensor::Tensor;
 use ::fastnn::nn::cross_entropy as rust_cross_entropy;
 use ::fastnn::rng::manual_seed as rust_manual_seed;
@@ -40,11 +40,11 @@ pub fn cross_entropy(logits: &Tensor, targets: Vec<usize>) -> PyResult<Tensor> {
 /// Save a model's weights to a `.fdl` file.
 #[pyfunction]
 pub fn save(py: Python, model: &Sequential, path: &str) -> PyResult<()> {
-    let params = model.parameters(py)?;
+    let params = model.named_parameters(py)?;
     let mut tensors: BTreeMap<String, RustTensor> = BTreeMap::new();
-    for (i, p) in params.iter().enumerate() {
+    for (name, p) in params.iter() {
         let py_param = p.borrow(py);
-        tensors.insert(format!("{i}"), py_param.inner.value());
+        tensors.insert(name.clone(), py_param.inner.value());
     }
     save_tensors(&tensors, path).map_err(|e| PyRuntimeError::new_err(format!("save failed: {e}")))
 }
@@ -54,10 +54,9 @@ pub fn save(py: Python, model: &Sequential, path: &str) -> PyResult<()> {
 pub fn load(py: Python, model: &Sequential, path: &str) -> PyResult<()> {
     let saved =
         load_tensors(path).map_err(|e| PyRuntimeError::new_err(format!("load failed: {e}")))?;
-    let params = model.parameters(py)?;
-    for (i, p) in params.iter().enumerate() {
-        let key = format!("{i}");
-        if let Some(tensor) = saved.get(&key) {
+    let params = model.named_parameters(py)?;
+    for (name, p) in params.iter() {
+        if let Some(tensor) = saved.get(name) {
             let py_param = p.borrow(py);
             if py_param.inner.shape() != tensor.shape() {
                 return Err(PyRuntimeError::new_err(

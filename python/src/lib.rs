@@ -5,69 +5,29 @@
 
 use pyo3::prelude::*;
 
-mod adam;
-mod adamw;
-mod adagrad;
-mod adaptiveavgpool2d;
-mod avgpool2d;
-mod batchnorm2d;
-mod conv2d;
 mod data;
-mod dropout;
-mod embedding;
-mod ema;
 mod fns;
-mod flatten;
-mod layernorm;
-mod linear;
-mod lion;
 mod losses;
-mod maxpool2d;
+mod nn;
+mod optim;
 mod param;
-mod radam;
-mod relu;
-mod reshape;
-mod rmsnorm;
-mod rmsprop;
-#[path = "sgd.rs"]
-mod sgd;
 mod schedule;
-mod sequential;
 mod tensor;
 
-pub use adam::Adam;
-pub use adamw::AdamW;
-pub use adagrad::{Adagrad, Adadelta};
-pub use adaptiveavgpool2d::AdaptiveAvgPool2d;
-pub use avgpool2d::AvgPool2d;
-pub use batchnorm2d::BatchNorm2d;
-pub use conv2d::Conv2d;
 pub use data::{Batch, DataLoader, Mnist, Split, TensorDataset};
-pub use dropout::Dropout;
-pub use embedding::Embedding;
-pub use ema::Ema;
 pub use fns::{cross_entropy, load, manual_seed, save};
-pub use flatten::Flatten;
-pub use layernorm::LayerNorm;
-pub use linear::Linear;
-pub use lion::Lion;
-pub use maxpool2d::MaxPool2d;
-pub use param::Param;
-pub use radam::RAdam;
-pub use relu::ReLU;
-pub use reshape::Reshape;
-pub use rmsnorm::RMSNorm;
-pub use rmsprop::RMSprop;
-pub use sgd::SGD;
-pub use schedule::{Constant, CosineAnnealing, StepDecay};
-pub use sequential::Sequential;
-pub use tensor::Tensor;
-
-// Re-export loss functions for the module.
-use crate::losses::{
+pub use losses::{
     bce, bce_with_logits, dice, focal_bce_with_logits, gaussian_nll, huber, kl_divergence, mae,
     mse, nll, poisson_nll, smooth_l1,
 };
+pub use nn::{
+    AdaptiveAvgPool2d, AvgPool2d, BatchNorm2d, Conv2d, Dropout, Embedding, Flatten, LayerNorm,
+    Linear, MaxPool2d, ReLU, Reshape, RMSNorm, Sequential,
+};
+pub use optim::{Adam, AdamW, Adadelta, Adagrad, Ema, Lion, RAdam, RMSprop, SGD};
+pub use param::Param;
+pub use schedule::{Constant, CosineAnnealing, OneCycle, StepDecay};
+pub use tensor::Tensor;
 
 /// Collect all module functions and classes into the `fastnn` Python module.
 #[pymodule]
@@ -103,6 +63,7 @@ fn fastnn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<AvgPool2d>()?;
     m.add_class::<AdaptiveAvgPool2d>()?;
     m.add_class::<Constant>()?;
+    m.add_class::<OneCycle>()?;
     m.add_class::<StepDecay>()?;
     m.add_class::<CosineAnnealing>()?;
     m.add_function(wrap_pyfunction!(cross_entropy, m)?)?;

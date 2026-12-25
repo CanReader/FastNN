@@ -4,7 +4,7 @@ use pyo3::prelude::*;
 
 use ::fastnn::optim::{
     Constant as RustConstant, CosineAnnealing as RustCosineAnnealing, LrSchedule,
-    StepDecay as RustStepDecay,
+    OneCycle as RustOneCycle, StepDecay as RustStepDecay,
 };
 
 /// The same rate forever.
@@ -92,6 +92,55 @@ impl CosineAnnealing {
         format!(
             "CosineAnnealing(base={}, total={})",
             self.inner.base, self.inner.total
+        )
+    }
+}
+
+/// Ramp up to `peak`, then cosine down well below the start.
+#[pyclass]
+pub struct OneCycle {
+    pub(crate) inner: RustOneCycle,
+}
+
+#[pymethods]
+impl OneCycle {
+    #[new]
+    pub fn new(peak: f32, total: usize) -> Self {
+        Self {
+            inner: RustOneCycle::new(peak, total),
+        }
+    }
+
+    /// Fraction of steps spent warming up, in [0, 1].
+    pub fn set_warmup_fraction(&mut self, fraction: f32) -> PyResult<()> {
+        if !(0.0..=1.0).contains(&fraction) {
+            return Err(pyo3::exceptions::PyValueError::new_err(format!(
+                "warmup_fraction must be in [0, 1], got {fraction}"
+            )));
+        }
+        self.inner.warmup_fraction = fraction;
+        Ok(())
+    }
+
+    /// Start learning rate divisor: initial lr = peak / start_divisor.
+    pub fn set_start_divisor(&mut self, divisor: f32) {
+        self.inner.start_divisor = divisor;
+    }
+
+    /// Final learning rate divisor: end lr = peak / final_divisor.
+    pub fn set_final_divisor(&mut self, divisor: f32) {
+        self.inner.final_divisor = divisor;
+    }
+
+    /// Learning rate at `step`.
+    pub fn lr_at(&self, step: usize) -> f32 {
+        LrSchedule::lr_at(&self.inner, step)
+    }
+
+    fn __repr__(&self) -> String {
+        format!(
+            "OneCycle(peak={}, total={})",
+            self.inner.peak, self.inner.total
         )
     }
 }

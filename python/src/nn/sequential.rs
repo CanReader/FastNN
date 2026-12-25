@@ -64,6 +64,18 @@ impl Sequential {
         Ok(params)
     }
 
+    /// Named parameters from every layer, like `"0.0"`, `"0.1"`, `"1.0"`, …
+    pub fn named_parameters(&self, py: Python) -> PyResult<Vec<(String, Py<Param>)>> {
+        let mut named = Vec::new();
+        for (i, layer) in self.layers.iter().enumerate() {
+            let layer_params: Vec<Py<Param>> = layer.call_method0(py, "parameters")?.extract(py)?;
+            for (j, p) in layer_params.into_iter().enumerate() {
+                named.push((format!("{i}.{j}"), p));
+            }
+        }
+        Ok(named)
+    }
+
     /// Training mode (calls .train() on each layer if present).
     pub fn train(&self, py: Python) -> PyResult<()> {
         self.call_if_present(py, "train")
