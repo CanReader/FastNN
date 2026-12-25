@@ -32,5 +32,8 @@ pub mod safetensors;
 pub mod training;
 
 pub use checkpoint::{Checkpoint, load, load_tensors, save, save_tensors};
-pub use safetensors::{LoadReport, load_safetensors, load_safetensors_renamed, save_safetensors};
+pub use safetensors::{
+    LoadReport, load_safetensors, load_safetensors_renamed, load_safetensors_tensors,
+    save_safetensors,
+};
 pub use training::{load_training, save_training};
