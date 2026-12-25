@@ -31,6 +31,16 @@ impl Adagrad {
         self.inner.zero_grad();
     }
 
+    /// Learnable parameters held by this optimizer.
+    pub fn parameters(&self, py: Python) -> PyResult<Vec<Py<Param>>> {
+        self.inner
+            .parameters()
+            .iter()
+            .cloned()
+            .map(|p| Py::new(py, Param { inner: p }))
+            .collect()
+    }
+
     pub fn step(&mut self) {
         self.inner.step();
     }
@@ -76,6 +86,16 @@ impl Adadelta {
 
     pub fn zero_grad(&self) {
         self.inner.zero_grad();
+    }
+
+    /// Learnable parameters held by this optimizer.
+    pub fn parameters(&self, py: Python) -> PyResult<Vec<Py<Param>>> {
+        self.inner
+            .parameters()
+            .iter()
+            .cloned()
+            .map(|p| Py::new(py, Param { inner: p }))
+            .collect()
     }
 
     pub fn step(&mut self) {
