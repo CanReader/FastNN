@@ -3,11 +3,10 @@
 use pyo3::exceptions::PyRuntimeError;
 use pyo3::prelude::*;
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::io::Write;
 
 use crate::nn::sequential::Sequential;
 use ::fastnn::serialize::{
-    load_safetensors_tensors, load_tensors, save_tensors,
+    load_safetensors_tensors, load_tensors, save_safetensors_tensors, save_tensors,
 };
 use ::fastnn::tensor::Tensor as RustTensor;
 
@@ -73,49 +72,10 @@ pub fn save_safetensors_py(py: Python, model: &Sequential, path: &str) -> PyResu
     let mut tensors: BTreeMap<String, RustTensor> = BTreeMap::new();
     for (name, p) in params.iter() {
         let py_param = p.borrow(py);
-        tensors.insert(name.clone(), py_param.inner.value());
+        tensors.insert(name.clone(), py_param.inner.value().cpu());
     }
-    write_safetensors(&tensors, path)
+    save_safetensors_tensors(&tensors, path)
         .map_err(|e| PyRuntimeError::new_err(format!("save_safetensors failed: {e}")))
-}
-
-/// Write a map of named tensors as a safetensors file (F32, little-endian).
-fn write_safetensors(tensors: &BTreeMap<String, RustTensor>, path: &str) -> std::io::Result<()> {
-    let mut header = String::from("{");
-    let mut offset = 0usize;
-    for (index, (name, tensor)) in tensors.iter().enumerate() {
-        let bytes = tensor.numel() * std::mem::size_of::<f32>();
-        if index > 0 {
-            header.push(',');
-        }
-        let dims: Vec<String> = tensor.shape().iter().map(|d| d.to_string()).collect();
-        header.push_str(&format!(
-            "\"{}\":{{\"dtype\":\"F32\",\"shape\":[{}],\"data_offsets\":[{},{}]}}",
-            escape_safetensors(name),
-            dims.join(","),
-            offset,
-            offset + bytes
-        ));
-        offset += bytes;
-    }
-    header.push('}');
-
-    let header_bytes = header.into_bytes();
-    let mut file = std::fs::File::create(path)?;
-    file.write_all(&(header_bytes.len() as u64).to_le_bytes())?;
-    file.write_all(&header_bytes)?;
-    for tensor in tensors.values() {
-        for value in tensor.to_vec() {
-            file.write_all(&value.to_le_bytes())?;
-        }
-    }
-    file.flush()?;
-    Ok(())
-}
-
-/// Escape a tensor name for inclusion in a JSON safetensors header key.
-fn escape_safetensors(name: &str) -> String {
-    name.replace('\\', "\\\\").replace('"', "\\\"")
 }
 
 /// Load weights from safetensors into a model. Returns (loaded, missing, unexpected).

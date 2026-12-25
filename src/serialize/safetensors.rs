@@ -40,7 +40,16 @@ pub fn save_safetensors(module: &dyn Module, path: impl AsRef<Path>) -> Result<(
     for (name, buffer) in module.named_buffers() {
         tensors.insert(name, buffer.value().cpu());
     }
+    save_safetensors_tensors(&tensors, path)
+}
 
+/// Write named tensors as `F32` safetensors to `path`.
+///
+/// Written atomically: a crash mid-save leaves the previous file intact.
+pub fn save_safetensors_tensors(
+    tensors: &BTreeMap<String, Tensor>,
+    path: impl AsRef<Path>,
+) -> Result<()> {
     let mut header = String::from("{");
     let mut offset = 0usize;
     for (index, (name, tensor)) in tensors.iter().enumerate() {
