@@ -40,7 +40,16 @@ pub fn save_safetensors(module: &dyn Module, path: impl AsRef<Path>) -> Result<(
     for (name, buffer) in module.named_buffers() {
         tensors.insert(name, buffer.value().cpu());
     }
+    save_safetensors_tensors(&tensors, path)
+}
 
+/// Write named tensors as `F32` safetensors to `path`.
+///
+/// Written atomically: a crash mid-save leaves the previous file intact.
+pub fn save_safetensors_tensors(
+    tensors: &BTreeMap<String, Tensor>,
+    path: impl AsRef<Path>,
+) -> Result<()> {
     let mut header = String::from("{");
     let mut offset = 0usize;
     for (index, (name, tensor)) in tensors.iter().enumerate() {
@@ -80,6 +89,21 @@ pub fn save_safetensors(module: &dyn Module, path: impl AsRef<Path>) -> Result<(
 /// reported.
 pub fn load_safetensors(module: &dyn Module, path: impl AsRef<Path>) -> Result<LoadReport> {
     load_safetensors_renamed(module, path, &HashMap::new())
+}
+
+/// Load safetensors into a `BTreeMap` of named tensors, without requiring a
+/// [`Module`]. Useful for callers that hold parameters in a non-`Module`
+/// container (e.g. PyO3 wrappers).
+pub fn load_safetensors_tensors(path: impl AsRef<Path>) -> Result<BTreeMap<String, Tensor>> {
+    let bytes = std::fs::read(path)?;
+    let (entries, data) = parse_file(&bytes)?;
+
+    let mut tensors = BTreeMap::new();
+    for entry in &entries {
+        let values = entry.decode(data)?;
+        tensors.insert(entry.name.clone(), Tensor::from_vec(values, &entry.shape));
+    }
+    Ok(tensors)
 }
 
 /// [`load_safetensors`] with a map from file key to FastNN parameter path.

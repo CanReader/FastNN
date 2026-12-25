@@ -1,17 +1,16 @@
-//! ReLU — activation layer.
+//! SiLU (Swish) — activation layer.
 
 use pyo3::prelude::*;
 
-use crate::param::Param;
 use crate::tensor::Tensor;
 
-/// ReLU activation: `max(0, x)`.
+/// SiLU / swish activation: `x · sigmoid(x)`.
 #[pyclass]
 #[derive(Clone, Copy, Default)]
-pub struct ReLU;
+pub struct SiLU;
 
 #[pymethods]
-impl ReLU {
+impl SiLU {
     #[new]
     pub fn new() -> Self {
         Self
@@ -19,26 +18,26 @@ impl ReLU {
 
     pub fn forward(&self, x: &Tensor) -> Tensor {
         Tensor {
-            inner: x.inner.relu(),
+            inner: x.inner.silu(),
         }
     }
 
-    pub fn parameters(&self, _py: Python) -> Vec<Py<Param>> {
+    pub fn parameters(&self, _py: Python) -> Vec<pyo3::Py<pyo3::PyAny>> {
         Vec::new()
     }
 
-    /// No-op for ReLU.
+    /// No-op for SiLU.
     pub fn train(&self) {}
 
-    /// No-op for ReLU.
+    /// No-op for SiLU.
     pub fn eval(&self) {}
 
-    /// No-op for ReLU (no parameters to move).
+    /// No-op for SiLU (no parameters to move).
     pub fn to(&self, _device: &str) -> PyResult<()> {
         Ok(())
     }
 
     fn __repr__(&self) -> String {
-        "ReLU()".to_string()
+        "SiLU()".to_string()
     }
 }
