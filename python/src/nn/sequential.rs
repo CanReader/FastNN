@@ -64,6 +64,60 @@ impl Sequential {
         Ok(params)
     }
 
+    /// Named parameters from every layer, like `"0.weight"`, `"0.bias"`, …
+    pub fn named_parameters(&self, py: Python) -> PyResult<Vec<(String, Py<Param>)>> {
+        let mut named = Vec::new();
+        for (i, layer) in self.layers.iter().enumerate() {
+            let bound = layer.bind(py);
+            if bound.hasattr("named_parameters")? {
+                let layer_params: Vec<(String, Py<Param>)> =
+                    bound.call_method0("named_parameters")?.extract()?;
+                for (name, p) in layer_params {
+                    named.push((format!("{i}.{name}"), p));
+                }
+            } else {
+                // Compatibility for user-defined Python layers that only expose
+                // parameters(), preserving the previous numeric naming scheme.
+                let layer_params: Vec<Py<Param>> = bound.call_method0("parameters")?.extract()?;
+                for (j, p) in layer_params.into_iter().enumerate() {
+                    named.push((format!("{i}.{j}"), p));
+                }
+            }
+        }
+        Ok(named)
+    }
+
+    /// Persistent buffers from layers that expose named_buffers().
+    pub fn named_buffers(&self, py: Python) -> PyResult<Vec<(String, Tensor)>> {
+        let mut named = Vec::new();
+        for (i, layer) in self.layers.iter().enumerate() {
+            let bound = layer.bind(py);
+            if bound.hasattr("named_buffers")? {
+                let buffers: Vec<(String, Tensor)> =
+                    bound.call_method0("named_buffers")?.extract()?;
+                for (name, tensor) in buffers {
+                    named.push((format!("{i}.{name}"), tensor));
+                }
+            }
+        }
+        Ok(named)
+    }
+
+    /// Restore a persistent buffer exposed by a child layer.
+    pub fn set_named_buffer(&self, py: Python, name: &str, tensor: &Tensor) -> PyResult<()> {
+        let (layer_index, buffer_name) = name.split_once('.').ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err(format!("invalid buffer name '{name}'"))
+        })?;
+        let index: usize = layer_index.parse().map_err(|_| {
+            pyo3::exceptions::PyValueError::new_err(format!("invalid layer index in '{name}'"))
+        })?;
+        let layer = self.layers.get(index).ok_or_else(|| {
+            pyo3::exceptions::PyValueError::new_err(format!("no layer {index} in Sequential"))
+        })?;
+        layer.call_method1(py, "set_named_buffer", (buffer_name, tensor.clone()))?;
+        Ok(())
+    }
+
     /// Training mode (calls .train() on each layer if present).
     pub fn train(&self, py: Python) -> PyResult<()> {
         self.call_if_present(py, "train")

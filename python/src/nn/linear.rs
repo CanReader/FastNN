@@ -4,7 +4,7 @@ use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
 use crate::param::Param;
-use crate::tensor::{parse_device, Tensor};
+use crate::tensor::{Tensor, parse_device};
 use ::fastnn::nn::{Linear as RustLinear, Module};
 
 /// Fully connected layer: `y = x · Wᵀ + b` over the last dimension.
@@ -51,6 +51,15 @@ impl Linear {
             .collect()
     }
 
+    /// Named learnable parameters, preserving the Rust layer's parameter names.
+    pub fn named_parameters(&self, py: Python) -> PyResult<Vec<(String, Py<Param>)>> {
+        self.inner
+            .named_parameters()
+            .into_iter()
+            .map(|(name, p)| Ok((name, Py::new(py, Param { inner: p })?)))
+            .collect()
+    }
+
     pub fn in_features(&self) -> usize {
         self.inner.in_features()
     }
@@ -64,9 +73,7 @@ impl Linear {
     /// Returns an error if CUDA is requested but unavailable.
     pub fn to(&self, device: &str) -> PyResult<()> {
         let dev = parse_device(device)?;
-        for (_, p) in self.inner.named_parameters() {
-            p.set_value(p.value().to(dev));
-        }
+        self.inner.to_device(dev);
         Ok(())
     }
 
