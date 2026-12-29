@@ -869,3 +869,31 @@ def test_lstm_rejects_invalid_initial_state_shapes():
         lstm.run(x, initial_h=fn.Tensor.zeros([2, 3]))
     with pytest.raises(ValueError, match="initial_c must have shape"):
         lstm.run(x, initial_c=fn.Tensor.zeros([1, 4]))
+
+
+def test_load_legacy_numeric_checkpoint(tmp_path):
+    path = tmp_path / "legacy.fdl"
+
+    fn.manual_seed(123)
+    source = _make_model()
+    source_params = source.parameters()
+
+    # Recreate the original version-1 .fdl layout with numeric parameter keys.
+    with path.open("wb") as checkpoint:
+        checkpoint.write(struct.pack("<III", 0x46444C00, 1, len(source_params)))
+        for index, param in enumerate(source_params):
+            name = str(index).encode("utf-8")
+            values = param.value().to_vec()
+            shape = param.value().shape()
+            checkpoint.write(struct.pack("<I", len(name)))
+            checkpoint.write(name)
+            checkpoint.write(struct.pack("<I", len(shape)))
+            checkpoint.write(struct.pack(f"<{len(shape)}I", *shape))
+            checkpoint.write(struct.pack(f"<{len(values)}f", *values))
+
+    fn.manual_seed(456)
+    restored = _make_model()
+    fn.load(restored, str(path))
+
+    for expected, actual in zip(source_params, restored.parameters()):
+        assert actual.value().to_vec() == pytest.approx(expected.value().to_vec())

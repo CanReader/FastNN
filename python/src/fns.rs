@@ -59,11 +59,45 @@ pub fn save(py: Python, model: &Sequential, path: &str) -> PyResult<()> {
 /// shape-incompatible tensors are rejected before any model state is changed.
 #[pyfunction]
 pub fn load(py: Python, model: &Sequential, path: &str) -> PyResult<()> {
-    let saved =
+    let mut saved =
         load_tensors(path).map_err(|e| PyRuntimeError::new_err(format!("load failed: {e}")))?;
 
     let named_params = model.named_parameters(py)?;
     let named_buffers = model.named_buffers(py)?;
+
+    // Version-1 checkpoints written before named parameters used numeric keys
+    // ("0", "1", ...). Map those keys to the current parameter order.
+    let is_legacy_numeric = !saved.is_empty()
+        && saved.keys().all(|key| {
+            key.parse::<usize>()
+                .is_ok_and(|index| index.to_string() == key.as_str())
+        });
+    if is_legacy_numeric {
+        if !named_buffers.is_empty() {
+            return Err(PyRuntimeError::new_err(
+                "load failed: legacy numeric checkpoints do not contain persistent buffers; re-save the model with the current version",
+            ));
+        }
+        if saved.len() != named_params.len() {
+            return Err(PyRuntimeError::new_err(format!(
+                "load failed: legacy checkpoint has {} parameters, expected {}",
+                saved.len(),
+                named_params.len()
+            )));
+        }
+
+        let mut remapped = BTreeMap::new();
+        for (index, (name, _)) in named_params.iter().enumerate() {
+            let legacy_key = index.to_string();
+            let tensor = saved.remove(&legacy_key).ok_or_else(|| {
+                PyRuntimeError::new_err(format!(
+                    "load failed: legacy checkpoint is missing parameter '{legacy_key}'"
+                ))
+            })?;
+            remapped.insert(name.clone(), tensor);
+        }
+        saved = remapped;
+    }
 
     // Validate the complete key set and all shapes before mutating model state.
     let mut expected = BTreeMap::<String, Vec<usize>>::new();
