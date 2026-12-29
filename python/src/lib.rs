@@ -6,16 +6,19 @@
 use pyo3::prelude::*;
 
 mod autograd;
+mod data;
 mod fns;
 mod losses;
 mod nn;
 mod optim;
 mod param;
 mod schedule;
+mod serialize;
 mod tensor;
 
 pub use autograd::{detect_anomaly, no_grad};
-pub use fns::{cross_entropy, manual_seed};
+pub use data::{Batch, DataLoader, DataLoaderIter, Mnist, Split, TensorDataset};
+pub use fns::{cross_entropy, load, manual_seed, save};
 pub use losses::{
     bce, bce_with_logits, dice, focal_bce_with_logits, gaussian_nll, huber, kl_divergence, mae,
     mse, nll, poisson_nll, smooth_l1,
@@ -31,6 +34,10 @@ pub use nn::{
 pub use optim::{Adadelta, Adagrad, Adam, AdamW, Ema, Lion, Lookahead, RAdam, RMSprop, SGD};
 pub use param::Param;
 pub use schedule::{Constant, CosineAnnealing, OneCycle, StepDecay, Warmup};
+pub use serialize::{
+    load_safetensors_py, load_safetensors_renamed_py, load_training_py, save_safetensors_py,
+    save_training_py,
+};
 pub use tensor::Tensor;
 
 /// Collect all module functions and classes into the `fastnn` Python module.
@@ -38,6 +45,12 @@ pub use tensor::Tensor;
 fn fastnn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_class::<Tensor>()?;
     m.add_class::<Param>()?;
+    m.add_class::<TensorDataset>()?;
+    m.add_class::<DataLoader>()?;
+    m.add_class::<DataLoaderIter>()?;
+    m.add_class::<Batch>()?;
+    m.add_class::<Mnist>()?;
+    m.add_class::<Split>()?;
     m.add_class::<Linear>()?;
     m.add_class::<ReLU>()?;
     m.add_class::<Sigmoid>()?;
@@ -113,5 +126,12 @@ fn fastnn(m: &Bound<'_, PyModule>) -> PyResult<()> {
     m.add_function(wrap_pyfunction!(manual_seed, m)?)?;
     m.add_function(wrap_pyfunction!(detect_anomaly, m)?)?;
     m.add_function(wrap_pyfunction!(no_grad, m)?)?;
+    m.add_function(wrap_pyfunction!(save, m)?)?;
+    m.add_function(wrap_pyfunction!(load, m)?)?;
+    m.add_function(wrap_pyfunction!(save_training_py, m)?)?;
+    m.add_function(wrap_pyfunction!(load_training_py, m)?)?;
+    m.add_function(wrap_pyfunction!(save_safetensors_py, m)?)?;
+    m.add_function(wrap_pyfunction!(load_safetensors_py, m)?)?;
+    m.add_function(wrap_pyfunction!(load_safetensors_renamed_py, m)?)?;
     Ok(())
 }

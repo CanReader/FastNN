@@ -40,7 +40,16 @@ pub fn save_safetensors(module: &dyn Module, path: impl AsRef<Path>) -> Result<(
     for (name, buffer) in module.named_buffers() {
         tensors.insert(name, buffer.value().cpu());
     }
+    save_safetensors_tensors(&tensors, path)
+}
 
+/// Write named tensors as `F32` safetensors to `path`.
+///
+/// Written atomically: a crash mid-save leaves the previous file intact.
+pub fn save_safetensors_tensors(
+    tensors: &BTreeMap<String, Tensor>,
+    path: impl AsRef<Path>,
+) -> Result<()> {
     let mut header = String::from("{");
     let mut offset = 0usize;
     for (index, (name, tensor)) in tensors.iter().enumerate() {
@@ -80,6 +89,21 @@ pub fn save_safetensors(module: &dyn Module, path: impl AsRef<Path>) -> Result<(
 /// reported.
 pub fn load_safetensors(module: &dyn Module, path: impl AsRef<Path>) -> Result<LoadReport> {
     load_safetensors_renamed(module, path, &HashMap::new())
+}
+
+/// Load safetensors into a `BTreeMap` of named tensors, without requiring a
+/// [`Module`]. Useful for callers that hold parameters in a non-`Module`
+/// container (e.g. PyO3 wrappers).
+pub fn load_safetensors_tensors(path: impl AsRef<Path>) -> Result<BTreeMap<String, Tensor>> {
+    let bytes = std::fs::read(path)?;
+    let (entries, data) = parse_file(&bytes)?;
+
+    let mut tensors = BTreeMap::new();
+    for entry in &entries {
+        let values = entry.decode(data)?;
+        tensors.insert(entry.name.clone(), Tensor::from_vec(values, &entry.shape));
+    }
+    Ok(tensors)
 }
 
 /// [`load_safetensors`] with a map from file key to FastNN parameter path.
@@ -221,7 +245,10 @@ fn parse_file(bytes: &[u8]) -> Result<(Vec<Entry>, &[u8])> {
                 entry.name
             )));
         }
-        if end - start != numel * entry.dtype.bytes() {
+        let expected_bytes = numel
+            .checked_mul(entry.dtype.bytes())
+            .ok_or_else(|| bad(format!("'{}' has an overflowing byte size", entry.name)))?;
+        if end - start != expected_bytes {
             return Err(bad(format!(
                 "'{}' claims {:?} ({numel} values) but spans {} bytes",
                 entry.name,
@@ -229,6 +256,26 @@ fn parse_file(bytes: &[u8]) -> Result<(Vec<Entry>, &[u8])> {
                 end - start
             )));
         }
+    }
+
+    // Safetensors data ranges must cover the data section exactly once. Reject
+    // gaps, overlaps, and trailing bytes rather than accepting aliased tensors.
+    let mut ranges: Vec<(usize, usize, &str)> = entries
+        .iter()
+        .map(|entry| (entry.offsets.0, entry.offsets.1, entry.name.as_str()))
+        .collect();
+    ranges.sort_unstable_by_key(|range| (range.0, range.1));
+    let mut expected_start = 0usize;
+    for (start, end, name) in ranges {
+        if start != expected_start {
+            return Err(bad(format!(
+                "'{name}' has non-contiguous or overlapping data offsets"
+            )));
+        }
+        expected_start = end;
+    }
+    if expected_start != data.len() {
+        return Err(bad("data section contains unreferenced trailing bytes"));
     }
     Ok((entries, data))
 }
