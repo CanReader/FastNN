@@ -1,10 +1,10 @@
-//! Module-level functions: cross_entropy, save, load.
+//! Core module-level functions: cross_entropy, checkpoint save/load, and seeding.
 
 use pyo3::exceptions::{PyRuntimeError, PyValueError};
 use pyo3::prelude::*;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
-use crate::sequential::Sequential;
+use crate::nn::Sequential;
 use crate::tensor::Tensor;
 use ::fastnn::nn::cross_entropy as rust_cross_entropy;
 use ::fastnn::rng::manual_seed as rust_manual_seed;
@@ -37,36 +37,81 @@ pub fn cross_entropy(logits: &Tensor, targets: Vec<usize>) -> PyResult<Tensor> {
     })
 }
 
-/// Save a model's weights to a `.fdl` file.
+/// Save all named parameters and persistent buffers to a `.fdl` file.
 #[pyfunction]
 pub fn save(py: Python, model: &Sequential, path: &str) -> PyResult<()> {
-    let params = model.parameters(py)?;
     let mut tensors: BTreeMap<String, RustTensor> = BTreeMap::new();
-    for (i, p) in params.iter().enumerate() {
-        let py_param = p.borrow(py);
-        tensors.insert(format!("{i}"), py_param.inner.value());
+
+    for (name, param) in model.named_parameters(py)? {
+        let value = param.borrow(py).inner.value();
+        tensors.insert(name, value.cpu());
     }
+    for (name, buffer) in model.named_buffers(py)? {
+        tensors.insert(name, buffer.inner.cpu());
+    }
+
     save_tensors(&tensors, path).map_err(|e| PyRuntimeError::new_err(format!("save failed: {e}")))
 }
 
-/// Load weights from a `.fdl` file into a model.
+/// Load named parameters and persistent buffers from a `.fdl` file.
+///
+/// The checkpoint must match the model exactly: missing, unexpected, or
+/// shape-incompatible tensors are rejected before any model state is changed.
 #[pyfunction]
 pub fn load(py: Python, model: &Sequential, path: &str) -> PyResult<()> {
     let saved =
         load_tensors(path).map_err(|e| PyRuntimeError::new_err(format!("load failed: {e}")))?;
-    let params = model.parameters(py)?;
-    for (i, p) in params.iter().enumerate() {
-        let key = format!("{i}");
-        if let Some(tensor) = saved.get(&key) {
-            let py_param = p.borrow(py);
-            if py_param.inner.shape() != tensor.shape() {
-                return Err(PyRuntimeError::new_err(
-                    "load failed: parameter shape mismatch",
-                ));
-            }
-            py_param.inner.set_value(tensor.clone());
+
+    let named_params = model.named_parameters(py)?;
+    let named_buffers = model.named_buffers(py)?;
+
+    // Validate the complete key set and all shapes before mutating model state.
+    let mut expected = BTreeMap::<String, Vec<usize>>::new();
+    for (name, param) in &named_params {
+        expected.insert(name.clone(), param.borrow(py).inner.shape());
+    }
+    for (name, buffer) in &named_buffers {
+        expected.insert(name.clone(), buffer.inner.shape().to_vec());
+    }
+
+    let expected_keys: BTreeSet<&String> = expected.keys().collect();
+    let saved_keys: BTreeSet<&String> = saved.keys().collect();
+
+    if let Some(name) = expected_keys.difference(&saved_keys).next() {
+        return Err(PyRuntimeError::new_err(format!(
+            "load failed: checkpoint is missing tensor '{name}'"
+        )));
+    }
+    if let Some(name) = saved_keys.difference(&expected_keys).next() {
+        return Err(PyRuntimeError::new_err(format!(
+            "load failed: checkpoint contains unexpected tensor '{name}'"
+        )));
+    }
+    for (name, shape) in &expected {
+        let tensor = &saved[name];
+        if tensor.shape() != *shape {
+            return Err(PyRuntimeError::new_err(format!(
+                "load failed: tensor '{name}' has shape {:?}, expected {shape:?}",
+                tensor.shape()
+            )));
         }
     }
+
+    // Restore parameters on their existing devices.
+    for (name, param) in named_params {
+        let py_param = param.borrow(py);
+        let device = py_param.inner.value().device();
+        py_param.inner.set_value(saved[&name].clone().to(device));
+    }
+
+    // Restore persistent buffers on their existing devices as well.
+    for (name, _) in named_buffers {
+        let value = Tensor {
+            inner: saved[&name].clone(),
+        };
+        model.set_named_buffer(py, &name, &value)?;
+    }
+
     Ok(())
 }
 

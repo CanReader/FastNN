@@ -3,7 +3,7 @@
 use pyo3::exceptions::PyValueError;
 use pyo3::prelude::*;
 
-use crate::tensor::{parse_device, Tensor};
+use crate::tensor::{Tensor, parse_device};
 use ::fastnn::nn::param::Param as RustParam;
 
 /// Shared handle to a learnable tensor plus its gradient.
